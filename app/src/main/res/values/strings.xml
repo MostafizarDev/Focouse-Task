@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Focus Commander</string>
+    <string name="device_admin_description">Optional Device Owner policy receiver for Lock Task Deep Focus and app suspension when explicitly provisioned via ADB and confirmed by the user.</string>
+    <string name="channel_monitor_name">App Blocker Monitor</string>
+    <string name="channel_monitor_desc">Keeps foreground distraction monitoring active during restricted hours and focus sessions.</string>
+    <string name="channel_focus_name">Focus Timer</string>
+    <string name="channel_focus_desc">Shows remaining focus countdown and milestone notifications.</string>
+    <string name="channel_reminder_name">Discipline Reminders</string>
+    <string name="channel_reminder_desc">Alerts for approaching deadlines, overdue tasks, and pending daily reviews.</string>
+    <string name="action_start_focus">START FOCUS</string>
+    <string name="action_return_to_task">Return to Assigned Task</string>
+    <string name="action_emergency_override">Emergency Override</string>
+    <string name="philosophy_banner">RESPONSIBILITY FIRST, ENTERTAINMENT LATER</string>
+</resources>

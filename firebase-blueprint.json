@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "SyncedTaskDoc": {
+      "title": "SyncedTaskDoc",
+      "description": "User-scoped task backup record (excludes private local proof media).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": { "type": "string" },
+        "mandatory": { "type": "boolean" },
+        "deadlineMillis": { "type": "integer" },
+        "estimatedMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "localId",
+        "title",
+        "category",
+        "priority",
+        "status",
+        "mandatory",
+        "deadlineMillis",
+        "estimatedMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedDailyLogDoc": {
+      "title": "SyncedDailyLogDoc",
+      "description": "User-scoped 5-question daily discipline review log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "completedToday": { "type": "string" },
+        "failedToComplete": { "type": "string" },
+        "socialMediaWastedMinutes": { "type": "integer" },
+        "focusedWorkMinutes": { "type": "integer" },
+        "improveTomorrow": { "type": "string" },
+        "focusScoreSnapshot": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "completedToday",
+        "failedToComplete",
+        "socialMediaWastedMinutes",
+        "focusedWorkMinutes",
+        "improveTomorrow",
+        "focusScoreSnapshot",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/SyncedTaskDoc" },
+      "description": "User-owned task backups"
+    },
+    "/users/{userId}/daily_logs/{dateKey}": {
+      "schema": { "$ref": "#/entities/SyncedDailyLogDoc" },
+      "description": "User-owned daily progress review logs"
+    }
+  }
+}

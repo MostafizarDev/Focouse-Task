@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSyncedTask(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'localId', 'title', 'category', 'priority',
+               'status', 'mandatory', 'deadlineMillis', 'estimatedMinutes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'localId', 'title', 'category', 'priority',
+               'status', 'mandatory', 'deadlineMillis', 'estimatedMinutes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.localId is int && data.localId >= 0 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.priority is string && data.priority.size() >= 1 && data.priority.size() <= 20 &&
+             data.status is string && data.status in ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'OVERDUE', 'PAUSED'] &&
+             data.mandatory is bool &&
+             data.deadlineMillis is int && data.deadlineMillis >= 0 &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 600 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDailyLog(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'dateKey', 'completedToday', 'failedToComplete',
+               'socialMediaWastedMinutes', 'focusedWorkMinutes',
+               'improveTomorrow', 'focusScoreSnapshot', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'dateKey', 'completedToday', 'failedToComplete',
+               'socialMediaWastedMinutes', 'focusedWorkMinutes',
+               'improveTomorrow', 'focusScoreSnapshot', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.completedToday is string && data.completedToday.size() <= 2000 &&
+             data.failedToComplete is string && data.failedToComplete.size() <= 2000 &&
+             data.socialMediaWastedMinutes is int && data.socialMediaWastedMinutes >= 0 && data.socialMediaWastedMinutes <= 1440 &&
+             data.focusedWorkMinutes is int && data.focusedWorkMinutes >= 0 && data.focusedWorkMinutes <= 1440 &&
+             data.improveTomorrow is string && data.improveTomorrow.size() <= 2000 &&
+             data.focusScoreSnapshot is int && data.focusScoreSnapshot >= 0 && data.focusScoreSnapshot <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow create: if isOwner(userId) && isValidId(taskId) && isValidSyncedTask(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(taskId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidSyncedTask(incoming(), userId);
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/daily_logs/{dateKey} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(dateKey);
+      allow create: if isOwner(userId) && isValidId(dateKey) && isValidDailyLog(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(dateKey) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidDailyLog(incoming(), userId);
+      allow delete: if isOwner(userId) && isValidId(dateKey);
+    }
+  }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="proof_captures"
+        path="proofs/" />
+    <cache-path
+        name="proof_cache"
+        path="proof_cache/" />
+</paths>
