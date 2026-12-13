@@ -51,16 +51,11 @@ import coil.compose.AsyncImage
 import com.example.data.local.BlockedAppEntity
 import com.example.data.local.UserSettings
 import com.example.domain.EntertainmentUnlockState
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.BlueSecondary
-import com.example.ui.theme.CrimsonContainer
-import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealPrimary
+import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.MainUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,6 +68,8 @@ fun ProofRewardsScreen(
     onToggleRewardQualifying: (BlockedAppEntity) -> Unit,
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit
 ) {
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val dateFormat = remember { SimpleDateFormat("MMM dd, hh:mm a", Locale.US) }
     val unlockState = state.entertainmentUnlockState
@@ -90,19 +87,19 @@ fun ProofRewardsScreen(
         ) {
             item { Spacer(Modifier.height(6.dp)) }
             item {
-                Text("Proof & Rewards", style = MaterialTheme.typography.headlineLarge)
+                Text(strings.hubRewards, style = MaterialTheme.typography.headlineLarge)
                 Text(
                     text = "Earn entertainment only after mandatory tasks pass proof checks and within permitted evening hours.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.textSecondary
                 )
             }
 
             // Entertainment Bank & Unlock Gate Card
             item {
                 val (cardBg, accent) = when (unlockState) {
-                    is EntertainmentUnlockState.Unlocked -> EmeraldContainer to EmeraldSuccess
-                    is EntertainmentUnlockState.Locked -> CrimsonContainer to CrimsonError
+                    is EntertainmentUnlockState.Unlocked -> palette.emeraldContainer to palette.emeraldSuccess
+                    is EntertainmentUnlockState.Locked -> palette.crimsonContainer to palette.crimsonError
                 }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = cardBg),
@@ -140,7 +137,7 @@ fun ProofRewardsScreen(
                         LinearProgressIndicator(
                             progress = { bankProgress },
                             color = accent,
-                            trackColor = NavyCard,
+                            trackColor = palette.outline,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
@@ -152,14 +149,14 @@ fun ProofRewardsScreen(
                                 Text(
                                     text = unlockState.reason,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = palette.textPrimary
                                 )
                             }
                             is EntertainmentUnlockState.Unlocked -> {
                                 Text(
                                     text = "Session limit: max ${unlockState.sessionCapMinutes}m per unlock. Choose a qualifying app to deduct reward minutes:",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = palette.textPrimary
                                 )
                                 if (qualifyingApps.isNotEmpty()) {
                                     Row(
@@ -170,13 +167,11 @@ fun ProofRewardsScreen(
                                     ) {
                                         qualifyingApps.forEach { app ->
                                             val spendMin = minOf(10, unlockState.sessionCapMinutes).coerceAtLeast(1)
-                                            Button(
+                                            CommandPrimaryButton(
+                                                text = "Use ${spendMin}m on ${app.appLabel}",
                                                 onClick = { onUseEntertainment(spendMin, app.appLabel) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                                                 modifier = Modifier.testTag("spend_ent_${app.packageName}")
-                                            ) {
-                                                Text("Use ${spendMin}m on ${app.appLabel}")
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -189,20 +184,25 @@ fun ProofRewardsScreen(
             // Reward Integrity Rules & Configurable Thresholds
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
+                    colors = CardDefaults.cardColors(containerColor = palette.card),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
+                        .border(1.dp, palette.outline, RoundedCornerShape(16.dp))
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = TealPrimary)
+                            Icon(Icons.Default.Security, contentDescription = null, tint = palette.tealPrimary)
                             Text("Reward Conversion & Guardrails", style = MaterialTheme.typography.titleMedium)
                         }
+                        val windowDesc = if (state.settings.enforceEntertainmentTimeWindow) {
+                            "${state.settings.permittedEntertainmentStartHour}:00–${state.settings.permittedEntertainmentEndHour}:00"
+                        } else {
+                            "Anytime (after tasks)"
+                        }
                         Text(
-                            text = "Ratio: ${state.settings.focusMinutesPerRewardBlock}m focus -> ${state.settings.rewardMinutesPerBlock}m reward | Mandatory bonus: +${state.settings.mandatoryTasksBonusMinutes}m | Window: ${state.settings.permittedEntertainmentStartHour}:00–${state.settings.permittedEntertainmentEndHour}:00",
+                            text = "Ratio: ${state.settings.focusMinutesPerRewardBlock}m focus -> ${state.settings.rewardMinutesPerBlock}m reward | Tasks clear bonus: +${state.settings.mandatoryTasksBonusMinutes}m | Window: $windowDesc",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.textSecondary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
@@ -246,18 +246,30 @@ fun ProofRewardsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Permitted Window", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !state.settings.enforceEntertainmentTimeWindow,
+                                    onClick = {
+                                        onUpdateSettings { it.copy(enforceEntertainmentTimeWindow = false) }
+                                    },
+                                    label = { Text("Anytime") }
+                                )
                                 listOf(
                                     "19–22h" to (19 to 22),
                                     "20–22h" to (20 to 22),
                                     "18–21h" to (18 to 21)
                                 ).forEach { (lbl, hrs) ->
                                     FilterChip(
-                                        selected = state.settings.permittedEntertainmentStartHour == hrs.first &&
+                                        selected = state.settings.enforceEntertainmentTimeWindow &&
+                                            state.settings.permittedEntertainmentStartHour == hrs.first &&
                                             state.settings.permittedEntertainmentEndHour == hrs.second,
                                         onClick = {
                                             onUpdateSettings {
                                                 it.copy(
+                                                    enforceEntertainmentTimeWindow = true,
                                                     permittedEntertainmentStartHour = hrs.first,
                                                     permittedEntertainmentEndHour = hrs.second
                                                 )
@@ -271,7 +283,7 @@ fun ProofRewardsScreen(
                         Text(
                             text = "Integrity invariant: AI cannot grant entertainment time, and duplicate focus session rewards are blocked transactionally.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AmberWarning
+                            color = palette.amberWarning
                         )
                     }
                 }
@@ -281,10 +293,10 @@ fun ProofRewardsScreen(
             if (state.blockedApps.isNotEmpty()) {
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = NavyCard),
+                        colors = CardDefaults.cardColors(containerColor = palette.card),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
+                            .border(1.dp, palette.outline, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Apps Eligible for Reward Unlocks", style = MaterialTheme.typography.titleMedium)
@@ -344,10 +356,10 @@ fun ProofRewardsScreen(
                     } else {
                         items(state.proofRecords, key = { it.id }) { proof ->
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = NavyCard),
+                                colors = CardDefaults.cardColors(containerColor = palette.card),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, NavyOutline, RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.outline, RoundedCornerShape(14.dp))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
@@ -356,19 +368,19 @@ fun ProofRewardsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Default.Verified, contentDescription = null, tint = EmeraldSuccess, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Verified, contentDescription = null, tint = palette.emeraldSuccess, modifier = Modifier.size(18.dp))
                                             Text(proof.taskTitle, style = MaterialTheme.typography.titleSmall)
                                         }
                                         Text(
                                             text = dateFormat.format(Date(proof.submittedAtMillis)),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = palette.textSecondary
                                         )
                                     }
                                     Text(
                                         text = "Submitted: ${proof.proofTypesSubmitted}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TealPrimary
+                                        color = palette.tealPrimary
                                     )
                                     if (proof.writtenReport.isNotBlank()) {
                                         Text(proof.writtenReport, style = MaterialTheme.typography.bodySmall)
@@ -388,7 +400,7 @@ fun ProofRewardsScreen(
                                         Text(
                                             text = "AI Advisory Note: ${proof.aiAdvisoryNote}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = palette.textSecondary
                                         )
                                     }
                                 }
@@ -405,10 +417,10 @@ fun ProofRewardsScreen(
                         items(state.rewardLedger, key = { it.id }) { entry ->
                             val isCredit = entry.minutesDelta >= 0
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = NavyCard),
+                                colors = CardDefaults.cardColors(containerColor = palette.card),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, NavyOutline, RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.outline, RoundedCornerShape(14.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
@@ -420,13 +432,13 @@ fun ProofRewardsScreen(
                                         Text(
                                             text = "${entry.sourceType} • ${dateFormat.format(Date(entry.createdAtMillis))}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = palette.textSecondary
                                         )
                                     }
                                     Text(
                                         text = if (isCredit) "+${entry.minutesDelta}m" else "${entry.minutesDelta}m",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = if (isCredit) EmeraldSuccess else CrimsonError,
+                                        color = if (isCredit) palette.emeraldSuccess else palette.crimsonError,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -442,21 +454,21 @@ fun ProofRewardsScreen(
                     } else {
                         items(state.emergencyOverrides, key = { it.id }) { ov ->
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = AmberContainer.copy(alpha = 0.35f)),
+                                colors = CardDefaults.cardColors(containerColor = palette.amberContainer.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, CrimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.crimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = CrimsonError, modifier = Modifier.size(18.dp))
-                                        Text("${ov.targetAppLabel} (+${ov.grantedMinutes}m emergency grace)", style = MaterialTheme.typography.titleSmall, color = CrimsonError)
+                                        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = palette.crimsonError, modifier = Modifier.size(18.dp))
+                                        Text("${ov.targetAppLabel} (+${ov.grantedMinutes}m emergency grace)", style = MaterialTheme.typography.titleSmall, color = palette.crimsonError)
                                     }
                                     Text("Reason: ${ov.reason}", style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         text = "${dateFormat.format(Date(ov.createdAtMillis))} • Deducted 7 discipline pts",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = palette.textSecondary
                                     )
                                 }
                             }
@@ -472,19 +484,20 @@ fun ProofRewardsScreen(
 
 @Composable
 private fun EmptyAuditCard(text: String) {
+    val palette = LocalFocusPalette.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = NavyCard),
+        colors = CardDefaults.cardColors(containerColor = palette.card),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, NavyOutline, RoundedCornerShape(14.dp))
+            .border(1.dp, palette.outline, RoundedCornerShape(14.dp))
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = BlueSecondary)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = palette.blueSecondary)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         }
     }
 }

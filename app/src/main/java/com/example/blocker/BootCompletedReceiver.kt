@@ -10,8 +10,10 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
+import com.example.data.local.FocusDatabase
 import com.example.data.local.UserSettingsStore
 import com.example.reminders.ReminderScheduler
+import com.example.reminders.RoutineAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -27,6 +29,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             try {
                 val settings = UserSettingsStore(context).settingsFlow.first()
                 ReminderScheduler.scheduleAll(context, settings.repeatReminderIntervalMinutes)
+                val blocks = FocusDatabase.getInstance(context).dailyLogAndScheduleDao().getScheduleBlocksOnce()
+                RoutineAlarmScheduler.rescheduleAll(context, blocks)
                 AppMonitorService.ensureWatchdogScheduled(context)
 
                 val result = AppMonitorService.start(context)

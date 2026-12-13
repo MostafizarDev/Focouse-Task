@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,17 +17,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -41,18 +43,19 @@ import androidx.compose.ui.unit.dp
 import com.example.ai.VerifiedGeminiModels
 import com.example.blocker.EnforcementHealthEvaluator
 import com.example.data.local.UserSettings
+import com.example.model.AppThemeStyle
 import com.example.model.BlockingLevel
 import com.example.model.CoachLanguage
 import com.example.model.DisciplineMode
 import com.example.model.ProofSystemMode
+import com.example.model.UiLanguage
 import com.example.model.VoiceGenderPreference
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.BlueSecondary
-import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealPrimary
+import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.CommandTonalButton
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
+import com.example.ui.theme.paletteFor
 import com.example.viewmodel.MainUiState
 import kotlinx.coroutines.launch
 
@@ -74,6 +77,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     val settings = state.settings
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -89,17 +94,62 @@ fun SettingsScreen(
         ) {
             item { Spacer(Modifier.height(6.dp)) }
             item {
-                Text("Settings & Sync", style = MaterialTheme.typography.headlineLarge)
+                Text(strings.settingsTitle, style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    text = "UI Language: English • Default Mode: STRICT • Default Coach Voice: Bengali (বাংলা)",
+                    text = "${settings.uiLanguage.label} • ${settings.appThemeStyle.label} • ${settings.disciplineMode.title}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.textSecondary
                 )
+            }
+
+            // Theme & Language Selection
+            item {
+                SettingsCard(title = strings.appearanceThemeSection) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Translate, contentDescription = null, tint = palette.tealPrimary, modifier = Modifier.size(18.dp))
+                        Text(strings.uiLanguageLabel, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UiLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = settings.uiLanguage == lang,
+                                onClick = { onUpdateSettings { it.copy(uiLanguage = lang) } },
+                                label = { Text(lang.label) },
+                                modifier = Modifier.testTag("settings_lang_${lang.name}")
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = palette.blueSecondary, modifier = Modifier.size(18.dp))
+                        Text(strings.colorThemeLabel, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppThemeStyle.entries.forEach { theme ->
+                            val preview = paletteFor(theme)
+                            FilterChip(
+                                selected = settings.appThemeStyle == theme,
+                                onClick = { onUpdateSettings { it.copy(appThemeStyle = theme) } },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(preview.tealPrimary)
+                                            .border(1.5.dp, preview.canvas, CircleShape)
+                                    )
+                                },
+                                label = { Text(theme.label) },
+                                modifier = Modifier.testTag("settings_theme_${theme.name}")
+                            )
+                        }
+                    }
+                }
             }
 
             // Discipline, Blocking & Proof System Policy
             item {
-                SettingsCard(title = "Discipline & Blocking Policy") {
+                SettingsCard(title = strings.disciplinePolicySection) {
                     Text("Discipline Mode", style = MaterialTheme.typography.labelLarge)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DisciplineMode.entries.forEach { mode ->
@@ -141,6 +191,17 @@ fun SettingsScreen(
                             onCheckedChange = { enabled -> onUpdateSettings { it.copy(blockingScheduleEnabled = enabled) } }
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Protect WhatsApp & Urgent Messaging", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.allowEssentialCommunicationApps,
+                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(allowEssentialCommunicationApps = enabled) } }
+                        )
+                    }
                     Text("Repeat Reminder Interval (${settings.repeatReminderIntervalMinutes}m)", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(10, 15, 30, 60).forEach { mins ->
@@ -156,7 +217,7 @@ fun SettingsScreen(
 
             // Headmaster Bilingual Voice (TTS) Settings
             item {
-                SettingsCard(title = "Headmaster Voice (TextToSpeech)") {
+                SettingsCard(title = strings.headmasterVoiceSection) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -166,6 +227,18 @@ fun SettingsScreen(
                         Switch(
                             checked = settings.ttsEnabled,
                             onCheckedChange = { enabled -> onUpdateSettings { it.copy(ttsEnabled = enabled) } }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Daily Good Morning & Motivation Voice", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.autoMorningBriefingEnabled,
+                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(autoMorningBriefingEnabled = enabled) } },
+                            modifier = Modifier.testTag("auto_morning_briefing_switch")
                         )
                     }
                     Text("Coach & Voice Language", style = MaterialTheme.typography.labelLarge)
@@ -214,34 +287,34 @@ fun SettingsScreen(
                     Text(
                         text = state.ttsStatus.statusDetail,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (state.ttsStatus.bengaliVoiceAvailable) EmeraldSuccess else AmberWarning
+                        color = if (state.ttsStatus.bengaliVoiceAvailable) palette.emeraldSuccess else palette.amberWarning
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        CommandTonalButton(
+                            text = "Test বাংলা Voice",
+                            accent = palette.tealPrimary,
                             onClick = { onTestTtsVoice(CoachLanguage.BENGALI) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("test_bengali_tts_btn")
-                        ) {
-                            Text("Test বাংলা Voice")
-                        }
-                        OutlinedButton(
+                        )
+                        CommandTonalButton(
+                            text = "Test English",
+                            accent = palette.blueSecondary,
                             onClick = { onTestTtsVoice(CoachLanguage.ENGLISH) },
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Test English")
-                        }
+                        )
                     }
-                    OutlinedButton(
+                    CommandTonalButton(
+                        text = "Open Android TTS Voice Packs",
+                        accent = palette.blueSecondary,
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Android TTS Voice Packs")
-                    }
+                    )
                 }
             }
 
@@ -258,24 +331,22 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Button(
+                    CommandPrimaryButton(
+                        text = "Test Model (${settings.primaryGeminiModel})",
                         onClick = { onTestGeminiModel(settings.primaryGeminiModel) },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("test_gemini_model_btn")
-                    ) {
-                        Text("Test Model Availability (${settings.primaryGeminiModel})")
-                    }
+                    )
                     if (!modelProbeResult.isNullOrBlank()) {
-                        Text(modelProbeResult, style = MaterialTheme.typography.bodySmall, color = BlueSecondary)
+                        Text(modelProbeResult, style = MaterialTheme.typography.bodySmall, color = palette.blueSecondary)
                     }
                 }
             }
 
             // Permissions Status Checklist
             item {
-                SettingsCard(title = "Enforcement Permissions") {
+                SettingsCard(title = strings.permissionsSection) {
                     val snap = state.enforcementHealth?.snapshot
                     PermStatusLine("Usage Access", snap?.hasUsageAccess == true) {
                         context.startActivity(EnforcementHealthEvaluator.usageAccessSettingsIntent(context))
@@ -298,71 +369,66 @@ fun SettingsScreen(
 
             // Optional Google Sign-In + Cloud Firestore Backup + JSON Export
             item {
-                SettingsCard(title = "Cloud Sync (Optional) & Backup") {
+                SettingsCard(title = strings.cloudSyncSection) {
                     Text(
                         text = if (syncUserEmail != null) "Signed in: $syncUserEmail" else "Local-first mode (Not signed in to Google)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (syncUserEmail != null) EmeraldSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (syncUserEmail != null) palette.emeraldSuccess else palette.textSecondary
                     )
                     if (syncUserEmail == null) {
-                        Button(
+                        CommandPrimaryButton(
+                            text = "Sign In with Google for Cloud Backup",
                             onClick = onSignInGoogle,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("google_signin_btn")
-                        ) {
-                            Text("Sign In with Google for Cloud Backup")
-                        }
+                        )
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                            CommandPrimaryButton(
+                                text = "Backup Now",
                                 onClick = onBackupToCloud,
-                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Backup Now")
-                            }
-                            OutlinedButton(
+                            )
+                            CommandTonalButton(
+                                text = "Restore Tasks",
+                                accent = palette.blueSecondary,
                                 onClick = onRestoreFromCloud,
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Restore Tasks")
-                            }
+                            )
                         }
-                        OutlinedButton(
+                        CommandTonalButton(
+                            text = "Sign Out",
+                            accent = palette.crimsonError,
                             onClick = onSignOutGoogle,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Sign Out")
-                        }
+                        )
                     }
                     if (!syncMessage.isNullOrBlank()) {
-                        Text(syncMessage, style = MaterialTheme.typography.bodySmall, color = BlueSecondary)
+                        Text(syncMessage, style = MaterialTheme.typography.bodySmall, color = palette.blueSecondary)
                     }
-                    OutlinedButton(
+                    CommandTonalButton(
+                        text = "Export Local JSON Backup",
+                        accent = palette.blueSecondary,
                         onClick = {
                             scope.launch {
                                 val json = onExportJsonBackup()
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "application/json"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Focus Commander Backup")
+                                    putExtra(Intent.EXTRA_SUBJECT, "FOCUS MASTER Backup")
                                     putExtra(Intent.EXTRA_TEXT, json)
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Export Focus Commander JSON Backup"))
+                                context.startActivity(Intent.createChooser(sendIntent, "Export FOCUS MASTER JSON Backup"))
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("export_json_backup_btn")
-                    ) {
-                        Text("Export Local JSON Backup")
-                    }
+                    )
                     Text(
                         text = "Privacy guarantee: Proof photos & screenshots remain stored strictly on-device and are never uploaded to Firestore.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.textSecondary
                     )
                 }
             }
@@ -377,21 +443,15 @@ private fun SettingsCard(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = NavyCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            content()
-        }
+    CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        content()
     }
 }
 
 @Composable
 private fun PermStatusLine(label: String, granted: Boolean, onOpen: () -> Unit) {
+    val palette = LocalFocusPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -402,11 +462,13 @@ private fun PermStatusLine(label: String, granted: Boolean, onOpen: () -> Unit) 
             Text(
                 text = if (granted) "Granted" else "Missing",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (granted) EmeraldSuccess else CrimsonError
+                color = if (granted) palette.emeraldSuccess else palette.crimsonError
             )
         }
-        OutlinedButton(onClick = onOpen) {
-            Text(if (granted) "Inspect" else "Grant")
-        }
+        CommandTonalButton(
+            text = if (granted) "Inspect" else "Grant",
+            accent = if (granted) palette.emeraldSuccess else palette.amberWarning,
+            onClick = onOpen
+        )
     }
 }

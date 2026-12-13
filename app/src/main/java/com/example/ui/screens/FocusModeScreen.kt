@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,17 +20,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -46,12 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TaskEntity
 import com.example.model.TaskStatus
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealPrimary
+import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.MainUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,6 +65,8 @@ fun FocusModeScreen(
     onEnd: () -> Unit,
     onSkipBreak: () -> Unit
 ) {
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     val presetMinutes = listOf(25, 45, 60, 90)
     var selectedMinutes by remember { mutableStateOf(25) }
     var customMinutesText by remember { mutableStateOf("") }
@@ -97,48 +98,49 @@ fun FocusModeScreen(
         ) {
             item { Spacer(Modifier.height(6.dp)) }
             item {
-                Text("Focus Mode", style = MaterialTheme.typography.headlineLarge)
+                Text(strings.focusTitle, style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    text = "Paused seconds are never counted as focus credit. Ending a timer never auto-completes tasks.",
+                    text = "Paused seconds never earn focus credit. Ending early logs an interruption.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.textSecondary
                 )
             }
 
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NavyOutline, RoundedCornerShape(20.dp))
+                CommandGlassCard(
+                    borderColor = if (timer.isRunning) palette.tealPrimary.copy(alpha = 0.55f) else palette.outline,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
+                        StatusPill(
                             text = when {
-                                timer.isBreakPhase -> "BREAK TIMER"
-                                timer.isPaused -> "SESSION PAUSED (NOT COUNTED)"
-                                timer.isRunning -> "ACTIVE FOCUS: ${timer.taskTitle}"
-                                else -> "READY TO FOCUS"
+                                timer.isBreakPhase -> "BREAK TIMER ACTIVE"
+                                timer.isPaused -> "SESSION PAUSED (EXCLUDED)"
+                                timer.isRunning -> "ACTIVE FOCUS: ${timer.taskTitle.take(26)}"
+                                else -> "READY TO COMMAND"
                             },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = when {
-                                timer.isBreakPhase -> EmeraldSuccess
-                                timer.isPaused -> AmberWarning
-                                timer.isRunning -> TealPrimary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            accent = when {
+                                timer.isBreakPhase -> palette.emeraldSuccess
+                                timer.isPaused -> palette.amberWarning
+                                timer.isRunning -> palette.tealPrimary
+                                else -> palette.blueSecondary
                             }
                         )
 
-                        Box(modifier = Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(204.dp), contentAlignment = Alignment.Center) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val stroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
-                                drawArc(NavyOutline, 0f, 360f, false, style = stroke)
+                                drawArc(palette.outline, 0f, 360f, false, style = stroke)
                                 drawArc(
-                                    color = if (timer.isBreakPhase) EmeraldSuccess else if (timer.isPaused) AmberWarning else TealPrimary,
+                                    brush = Brush.sweepGradient(
+                                        if (timer.isBreakPhase) listOf(palette.emeraldSuccess, palette.tealPrimary, palette.emeraldSuccess)
+                                        else if (timer.isPaused) listOf(palette.amberWarning, palette.crimsonError, palette.amberWarning)
+                                        else listOf(palette.tealPrimary, palette.blueSecondary, palette.tealPrimary)
+                                    ),
                                     startAngle = -90f,
                                     sweepAngle = progress * 360f,
                                     useCenter = false,
@@ -151,21 +153,62 @@ fun FocusModeScreen(
                                     Text(
                                         text = "Focused: ${timer.actualFocusedSeconds / 60}m ${timer.actualFocusedSeconds % 60}s",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = palette.tealPrimary
                                     )
                                 }
                             }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.canvas.copy(alpha = 0.65f))
+                                .border(1.dp, palette.outline, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = palette.tealPrimary, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "আজকের ফোকাসই ভবিষ্যৎ • Zero distractions until 00:00",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
                         }
 
                         if (timer.lastRewardEarnedMinutes != null && timer.isBreakPhase) {
                             Text(
                                 text = "Focus completed! +${timer.lastRewardEarnedMinutes}m added to Entertainment Bank.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = EmeraldSuccess
+                                color = palette.emeraldSuccess
                             )
                         }
 
                         if (!timer.isRunning && !timer.isBreakPhase) {
+                            // Session environment presets
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    Triple("Pomodoro (25/5)", 25, "5"),
+                                    Triple("Deep Sprint (50/10)", 50, "10"),
+                                    Triple("Monk Block (90/15)", 90, "15")
+                                ).forEach { (label, fMin, bMin) ->
+                                    FilterChip(
+                                        selected = customMinutesText.isBlank() && selectedMinutes == fMin && breakMinutesText == bMin,
+                                        onClick = {
+                                            selectedMinutes = fMin
+                                            breakMinutesText = bMin
+                                            customMinutesText = ""
+                                        },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -218,57 +261,50 @@ fun FocusModeScreen(
                                 }
                             }
 
-                            Button(
+                            CommandPrimaryButton(
+                                text = strings.startSessionBtn,
+                                icon = Icons.Default.PlayArrow,
                                 onClick = {
                                     val chosen = (customMinutesText.toIntOrNull() ?: selectedMinutes).coerceIn(1, 240)
                                     val brk = (breakMinutesText.toIntOrNull() ?: 5).coerceIn(1, 30)
                                     val task = pendingTasks.firstOrNull { it.id == selectedTaskId }
                                     onStartFocus(task, chosen, brk)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp)
+                                    .height(54.dp)
                                     .testTag("focus_timer_start_button")
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("Start Focus Session", fontWeight = FontWeight.Bold)
-                            }
+                            )
                         } else if (timer.isBreakPhase) {
-                            OutlinedButton(
+                            CommandTonalButton(
+                                text = strings.skipBreakBtn,
+                                accent = palette.emeraldSuccess,
                                 onClick = onSkipBreak,
                                 modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("End Break")
-                            }
+                            )
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
+                                CommandTonalButton(
+                                    text = if (timer.isPaused) strings.resumeBtn else strings.pauseBtn,
+                                    icon = if (timer.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                    accent = palette.amberWarning,
                                     onClick = if (timer.isPaused) onResume else onPause,
-                                    colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("focus_timer_pause_resume_button")
-                                ) {
-                                    Icon(if (timer.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = null)
-                                    Spacer(Modifier.size(6.dp))
-                                    Text(if (timer.isPaused) "Resume" else "Pause")
-                                }
-                                OutlinedButton(
+                                )
+                                CommandTonalButton(
+                                    text = strings.endBtn,
+                                    icon = Icons.Default.Stop,
+                                    accent = palette.crimsonError,
                                     onClick = onEnd,
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("focus_timer_end_button")
-                                ) {
-                                    Icon(Icons.Default.Stop, contentDescription = null)
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("End Early")
-                                }
+                                )
                             }
                         }
                     }
@@ -281,14 +317,9 @@ fun FocusModeScreen(
 
             items(state.sessions.take(20), key = { it.id }) { session ->
                 val timeStr = SimpleDateFormat("MMM dd, hh:mm a", Locale.US).format(Date(session.startedAtMillis))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NavyOutline, RoundedCornerShape(14.dp))
-                ) {
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -297,18 +328,17 @@ fun FocusModeScreen(
                             Text(
                                 text = "$timeStr • Focused: ${session.actualFocusedSeconds / 60}m / ${session.plannedMinutes}m",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.textSecondary
                             )
                         }
-                        Text(
+                        StatusPill(
                             text = when {
-                                session.completed && session.rewardGranted -> "COMPLETED"
+                                session.completed && session.rewardGranted -> "REWARDED"
                                 session.completed -> "DONE"
                                 session.interrupted -> "INTERRUPTED"
                                 else -> "ACTIVE"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (session.completed) EmeraldSuccess else CrimsonError
+                            accent = if (session.completed) palette.emeraldSuccess else palette.crimsonError
                         )
                     }
                 }

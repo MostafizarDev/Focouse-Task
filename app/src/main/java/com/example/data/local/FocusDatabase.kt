@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
         ScheduleBlockEntity::class,
         EmergencyOverrideEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class FocusDatabase : RoomDatabase() {
@@ -38,6 +39,13 @@ abstract class FocusDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: FocusDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE schedule_blocks ADD COLUMN alarmEnabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE schedule_blocks ADD COLUMN completedDateKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): FocusDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -45,6 +53,7 @@ abstract class FocusDatabase : RoomDatabase() {
                     FocusDatabase::class.java,
                     "focus_commander.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(SeedCallback(context.applicationContext))
                     .build()
                 INSTANCE = instance
@@ -103,12 +112,12 @@ abstract class FocusDatabase : RoomDatabase() {
         )
 
         fun defaultWatchlistApps(): List<BlockedAppEntity> = listOf(
-            BlockedAppEntity("com.facebook.katana", "Facebook", "Social Media", isBlocked = true),
-            BlockedAppEntity("com.facebook.lite", "Facebook Lite", "Social Media", isBlocked = true),
-            BlockedAppEntity("com.google.android.youtube", "YouTube", "Video / Shorts", isBlocked = true),
-            BlockedAppEntity("com.instagram.android", "Instagram", "Reels / Social", isBlocked = true),
-            BlockedAppEntity("com.zhiliaoapp.musically", "TikTok", "Short Video", isBlocked = true),
-            BlockedAppEntity("com.ss.android.ugc.trill", "TikTok (Global)", "Short Video", isBlocked = true)
+            BlockedAppEntity("com.facebook.katana", "Facebook", "Social Media", isBlocked = false),
+            BlockedAppEntity("com.facebook.lite", "Facebook Lite", "Social Media", isBlocked = false),
+            BlockedAppEntity("com.google.android.youtube", "YouTube", "Video / Shorts", isBlocked = false),
+            BlockedAppEntity("com.instagram.android", "Instagram", "Reels / Social", isBlocked = false),
+            BlockedAppEntity("com.zhiliaoapp.musically", "TikTok", "Short Video", isBlocked = false),
+            BlockedAppEntity("com.ss.android.ugc.trill", "TikTok (Global)", "Short Video", isBlocked = false)
         )
     }
 }

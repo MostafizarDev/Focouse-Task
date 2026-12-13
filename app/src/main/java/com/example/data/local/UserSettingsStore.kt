@@ -10,10 +10,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AppThemeStyle
 import com.example.model.BlockingLevel
 import com.example.model.CoachLanguage
 import com.example.model.DisciplineMode
 import com.example.model.ProofSystemMode
+import com.example.model.UiLanguage
 import com.example.model.VoiceGenderPreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,6 +27,8 @@ private val Context.userSettingsDataStore: DataStore<Preferences> by preferences
 data class UserSettings(
     val onboardingConfirmed: Boolean = false,
     val disciplineMode: DisciplineMode = DisciplineMode.STRICT,
+    val uiLanguage: UiLanguage = UiLanguage.ENGLISH,
+    val appThemeStyle: AppThemeStyle = AppThemeStyle.MIDNIGHT_COMMANDER,
     val coachLanguage: CoachLanguage = CoachLanguage.BENGALI,
     val ttsLanguage: CoachLanguage = CoachLanguage.BENGALI,
     val blockingLevel: BlockingLevel = BlockingLevel.MAXIMUM_SUPPORTED,
@@ -53,13 +57,19 @@ data class UserSettings(
     val offlineCoachOnly: Boolean = false,
     val deviceOwnerConfirmed: Boolean = false,
     val cloudSyncEnabled: Boolean = false,
-    val lastCloudSyncAtMillis: Long = 0L
+    val lastCloudSyncAtMillis: Long = 0L,
+    val allowEssentialCommunicationApps: Boolean = true,
+    val enforceEntertainmentTimeWindow: Boolean = false,
+    val lastMorningGreetingDateKey: String = "",
+    val autoMorningBriefingEnabled: Boolean = true
 )
 
 class UserSettingsStore(private val context: Context) {
     private object Keys {
         val ONBOARDING_CONFIRMED = booleanPreferencesKey("onboarding_confirmed")
         val DISCIPLINE_MODE = stringPreferencesKey("discipline_mode")
+        val UI_LANGUAGE = stringPreferencesKey("ui_language")
+        val APP_THEME_STYLE = stringPreferencesKey("app_theme_style")
         val COACH_LANGUAGE = stringPreferencesKey("coach_language")
         val TTS_LANGUAGE = stringPreferencesKey("tts_language")
         val BLOCKING_LEVEL = stringPreferencesKey("blocking_level")
@@ -89,43 +99,53 @@ class UserSettingsStore(private val context: Context) {
         val DEVICE_OWNER_CONFIRMED = booleanPreferencesKey("device_owner_confirmed")
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
         val LAST_CLOUD_SYNC_AT = longPreferencesKey("last_cloud_sync_at")
+        val ALLOW_ESSENTIAL_COMM = booleanPreferencesKey("allow_essential_comm")
+        val ENFORCE_ENT_WINDOW = booleanPreferencesKey("enforce_ent_window")
+        val LAST_MORNING_GREETING_DATE = stringPreferencesKey("last_morning_greeting_date")
+        val AUTO_MORNING_BRIEFING = booleanPreferencesKey("auto_morning_briefing")
     }
 
-    val settingsFlow: Flow<UserSettings> = context.userSettingsDataStore.data.map { prefs ->
-        UserSettings(
-            onboardingConfirmed = prefs[Keys.ONBOARDING_CONFIRMED] ?: false,
-            disciplineMode = enumOrDefault(prefs[Keys.DISCIPLINE_MODE], DisciplineMode.STRICT),
-            coachLanguage = enumOrDefault(prefs[Keys.COACH_LANGUAGE], CoachLanguage.BENGALI),
-            ttsLanguage = enumOrDefault(prefs[Keys.TTS_LANGUAGE], CoachLanguage.BENGALI),
-            blockingLevel = enumOrDefault(prefs[Keys.BLOCKING_LEVEL], BlockingLevel.MAXIMUM_SUPPORTED),
-            proofSystemMode = enumOrDefault(prefs[Keys.PROOF_SYSTEM_MODE], ProofSystemMode.MIXED),
-            ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
-            ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
-            ttsVolume = prefs[Keys.TTS_VOLUME] ?: 0.9f,
-            ttsGenderPreference = enumOrDefault(prefs[Keys.TTS_GENDER], VoiceGenderPreference.AUTO),
-            quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: true,
-            quietHoursStartHour = prefs[Keys.QUIET_START_HOUR] ?: 23,
-            quietHoursEndHour = prefs[Keys.QUIET_END_HOUR] ?: 6,
-            repeatReminderIntervalMinutes = prefs[Keys.REMINDER_INTERVAL_MIN] ?: 15,
-            focusMinutesPerRewardBlock = prefs[Keys.FOCUS_MIN_PER_BLOCK] ?: 60,
-            rewardMinutesPerBlock = prefs[Keys.REWARD_MIN_PER_BLOCK] ?: 10,
-            mandatoryTasksBonusMinutes = prefs[Keys.MANDATORY_BONUS_MIN] ?: 15,
-            maxDailyEntertainmentMinutes = prefs[Keys.MAX_DAILY_ENT_MIN] ?: 45,
-            maxEntertainmentSessionMinutes = prefs[Keys.MAX_SESSION_ENT_MIN] ?: 15,
-            permittedEntertainmentStartHour = prefs[Keys.PERMITTED_ENT_START] ?: 19,
-            permittedEntertainmentEndHour = prefs[Keys.PERMITTED_ENT_END] ?: 22,
-            blockingScheduleEnabled = prefs[Keys.BLOCKING_SCHEDULE_ENABLED] ?: true,
-            blockingStartHour = prefs[Keys.BLOCKING_START_HOUR] ?: 7,
-            blockingEndHour = prefs[Keys.BLOCKING_END_HOUR] ?: 23,
-            dailyFocusGoalMinutes = prefs[Keys.DAILY_FOCUS_GOAL] ?: 180,
-            primaryGeminiModel = prefs[Keys.PRIMARY_GEMINI_MODEL] ?: "gemini-4-hydrogen",
-            fallbackGeminiModel = prefs[Keys.FALLBACK_GEMINI_MODEL] ?: "gemini-3.5-flash-lite",
-            offlineCoachOnly = prefs[Keys.OFFLINE_COACH_ONLY] ?: false,
-            deviceOwnerConfirmed = prefs[Keys.DEVICE_OWNER_CONFIRMED] ?: false,
-            cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false,
-            lastCloudSyncAtMillis = prefs[Keys.LAST_CLOUD_SYNC_AT] ?: 0L
-        )
-    }
+    private fun readFromPrefs(prefs: Preferences): UserSettings = UserSettings(
+        onboardingConfirmed = prefs[Keys.ONBOARDING_CONFIRMED] ?: false,
+        disciplineMode = enumOrDefault(prefs[Keys.DISCIPLINE_MODE], DisciplineMode.STRICT),
+        uiLanguage = enumOrDefault(prefs[Keys.UI_LANGUAGE], UiLanguage.ENGLISH),
+        appThemeStyle = enumOrDefault(prefs[Keys.APP_THEME_STYLE], AppThemeStyle.MIDNIGHT_COMMANDER),
+        coachLanguage = enumOrDefault(prefs[Keys.COACH_LANGUAGE], CoachLanguage.BENGALI),
+        ttsLanguage = enumOrDefault(prefs[Keys.TTS_LANGUAGE], CoachLanguage.BENGALI),
+        blockingLevel = enumOrDefault(prefs[Keys.BLOCKING_LEVEL], BlockingLevel.MAXIMUM_SUPPORTED),
+        proofSystemMode = enumOrDefault(prefs[Keys.PROOF_SYSTEM_MODE], ProofSystemMode.MIXED),
+        ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
+        ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
+        ttsVolume = prefs[Keys.TTS_VOLUME] ?: 0.9f,
+        ttsGenderPreference = enumOrDefault(prefs[Keys.TTS_GENDER], VoiceGenderPreference.AUTO),
+        quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: true,
+        quietHoursStartHour = prefs[Keys.QUIET_START_HOUR] ?: 23,
+        quietHoursEndHour = prefs[Keys.QUIET_END_HOUR] ?: 6,
+        repeatReminderIntervalMinutes = prefs[Keys.REMINDER_INTERVAL_MIN] ?: 15,
+        focusMinutesPerRewardBlock = prefs[Keys.FOCUS_MIN_PER_BLOCK] ?: 60,
+        rewardMinutesPerBlock = prefs[Keys.REWARD_MIN_PER_BLOCK] ?: 10,
+        mandatoryTasksBonusMinutes = prefs[Keys.MANDATORY_BONUS_MIN] ?: 15,
+        maxDailyEntertainmentMinutes = prefs[Keys.MAX_DAILY_ENT_MIN] ?: 45,
+        maxEntertainmentSessionMinutes = prefs[Keys.MAX_SESSION_ENT_MIN] ?: 15,
+        permittedEntertainmentStartHour = prefs[Keys.PERMITTED_ENT_START] ?: 19,
+        permittedEntertainmentEndHour = prefs[Keys.PERMITTED_ENT_END] ?: 22,
+        blockingScheduleEnabled = prefs[Keys.BLOCKING_SCHEDULE_ENABLED] ?: true,
+        blockingStartHour = prefs[Keys.BLOCKING_START_HOUR] ?: 7,
+        blockingEndHour = prefs[Keys.BLOCKING_END_HOUR] ?: 23,
+        dailyFocusGoalMinutes = prefs[Keys.DAILY_FOCUS_GOAL] ?: 180,
+        primaryGeminiModel = prefs[Keys.PRIMARY_GEMINI_MODEL] ?: "gemini-4-hydrogen",
+        fallbackGeminiModel = prefs[Keys.FALLBACK_GEMINI_MODEL] ?: "gemini-3.5-flash-lite",
+        offlineCoachOnly = prefs[Keys.OFFLINE_COACH_ONLY] ?: false,
+        deviceOwnerConfirmed = prefs[Keys.DEVICE_OWNER_CONFIRMED] ?: false,
+        cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false,
+        lastCloudSyncAtMillis = prefs[Keys.LAST_CLOUD_SYNC_AT] ?: 0L,
+        allowEssentialCommunicationApps = prefs[Keys.ALLOW_ESSENTIAL_COMM] ?: true,
+        enforceEntertainmentTimeWindow = prefs[Keys.ENFORCE_ENT_WINDOW] ?: false,
+        lastMorningGreetingDateKey = prefs[Keys.LAST_MORNING_GREETING_DATE] ?: "",
+        autoMorningBriefingEnabled = prefs[Keys.AUTO_MORNING_BRIEFING] ?: true
+    )
+
+    val settingsFlow: Flow<UserSettings> = context.userSettingsDataStore.data.map { readFromPrefs(it) }
 
     suspend fun confirmOnboardingStrictDefaults() {
         context.userSettingsDataStore.edit { prefs ->
@@ -140,42 +160,12 @@ class UserSettingsStore(private val context: Context) {
 
     suspend fun update(transform: (UserSettings) -> UserSettings) {
         context.userSettingsDataStore.edit { prefs ->
-            val current = UserSettings(
-                onboardingConfirmed = prefs[Keys.ONBOARDING_CONFIRMED] ?: false,
-                disciplineMode = enumOrDefault(prefs[Keys.DISCIPLINE_MODE], DisciplineMode.STRICT),
-                coachLanguage = enumOrDefault(prefs[Keys.COACH_LANGUAGE], CoachLanguage.BENGALI),
-                ttsLanguage = enumOrDefault(prefs[Keys.TTS_LANGUAGE], CoachLanguage.BENGALI),
-                blockingLevel = enumOrDefault(prefs[Keys.BLOCKING_LEVEL], BlockingLevel.MAXIMUM_SUPPORTED),
-                proofSystemMode = enumOrDefault(prefs[Keys.PROOF_SYSTEM_MODE], ProofSystemMode.MIXED),
-                ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
-                ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
-                ttsVolume = prefs[Keys.TTS_VOLUME] ?: 0.9f,
-                ttsGenderPreference = enumOrDefault(prefs[Keys.TTS_GENDER], VoiceGenderPreference.AUTO),
-                quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: true,
-                quietHoursStartHour = prefs[Keys.QUIET_START_HOUR] ?: 23,
-                quietHoursEndHour = prefs[Keys.QUIET_END_HOUR] ?: 6,
-                repeatReminderIntervalMinutes = prefs[Keys.REMINDER_INTERVAL_MIN] ?: 15,
-                focusMinutesPerRewardBlock = prefs[Keys.FOCUS_MIN_PER_BLOCK] ?: 60,
-                rewardMinutesPerBlock = prefs[Keys.REWARD_MIN_PER_BLOCK] ?: 10,
-                mandatoryTasksBonusMinutes = prefs[Keys.MANDATORY_BONUS_MIN] ?: 15,
-                maxDailyEntertainmentMinutes = prefs[Keys.MAX_DAILY_ENT_MIN] ?: 45,
-                maxEntertainmentSessionMinutes = prefs[Keys.MAX_SESSION_ENT_MIN] ?: 15,
-                permittedEntertainmentStartHour = prefs[Keys.PERMITTED_ENT_START] ?: 19,
-                permittedEntertainmentEndHour = prefs[Keys.PERMITTED_ENT_END] ?: 22,
-                blockingScheduleEnabled = prefs[Keys.BLOCKING_SCHEDULE_ENABLED] ?: true,
-                blockingStartHour = prefs[Keys.BLOCKING_START_HOUR] ?: 7,
-                blockingEndHour = prefs[Keys.BLOCKING_END_HOUR] ?: 23,
-                dailyFocusGoalMinutes = prefs[Keys.DAILY_FOCUS_GOAL] ?: 180,
-                primaryGeminiModel = prefs[Keys.PRIMARY_GEMINI_MODEL] ?: "gemini-4-hydrogen",
-                fallbackGeminiModel = prefs[Keys.FALLBACK_GEMINI_MODEL] ?: "gemini-3.5-flash-lite",
-                offlineCoachOnly = prefs[Keys.OFFLINE_COACH_ONLY] ?: false,
-                deviceOwnerConfirmed = prefs[Keys.DEVICE_OWNER_CONFIRMED] ?: false,
-                cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false,
-                lastCloudSyncAtMillis = prefs[Keys.LAST_CLOUD_SYNC_AT] ?: 0L
-            )
+            val current = readFromPrefs(prefs)
             val next = transform(current)
             prefs[Keys.ONBOARDING_CONFIRMED] = next.onboardingConfirmed
             prefs[Keys.DISCIPLINE_MODE] = next.disciplineMode.name
+            prefs[Keys.UI_LANGUAGE] = next.uiLanguage.name
+            prefs[Keys.APP_THEME_STYLE] = next.appThemeStyle.name
             prefs[Keys.COACH_LANGUAGE] = next.coachLanguage.name
             prefs[Keys.TTS_LANGUAGE] = next.ttsLanguage.name
             prefs[Keys.BLOCKING_LEVEL] = next.blockingLevel.name
@@ -205,6 +195,10 @@ class UserSettingsStore(private val context: Context) {
             prefs[Keys.DEVICE_OWNER_CONFIRMED] = next.deviceOwnerConfirmed
             prefs[Keys.CLOUD_SYNC_ENABLED] = next.cloudSyncEnabled
             prefs[Keys.LAST_CLOUD_SYNC_AT] = next.lastCloudSyncAtMillis
+            prefs[Keys.ALLOW_ESSENTIAL_COMM] = next.allowEssentialCommunicationApps
+            prefs[Keys.ENFORCE_ENT_WINDOW] = next.enforceEntertainmentTimeWindow
+            prefs[Keys.LAST_MORNING_GREETING_DATE] = next.lastMorningGreetingDateKey
+            prefs[Keys.AUTO_MORNING_BRIEFING] = next.autoMorningBriefingEnabled
         }
     }
 

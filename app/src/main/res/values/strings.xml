@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Focus Commander</string>
+    <string name="app_name">FOCUS MASTER</string>
     <string name="device_admin_description">Optional Device Owner policy receiver for Lock Task Deep Focus and app suspension when explicitly provisioned via ADB and confirmed by the user.</string>
     <string name="channel_monitor_name">App Blocker Monitor</string>
     <string name="channel_monitor_desc">Keeps foreground distraction monitoring active during restricted hours and focus sessions.</string>

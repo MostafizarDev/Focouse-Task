@@ -55,6 +55,9 @@ interface FocusSessionDao {
     @Query("SELECT * FROM focus_sessions WHERE taskId = :taskId AND completed = 1")
     suspend fun getCompletedSessionsForTask(taskId: Long): List<FocusSessionEntity>
 
+    @Query("SELECT * FROM focus_sessions WHERE completed = 1 AND interrupted = 0")
+    suspend fun getAllCompletedSessionsOnce(): List<FocusSessionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: FocusSessionEntity): Long
 
@@ -87,6 +90,9 @@ interface BlockedAppDao {
 
     @Query("DELETE FROM blocked_apps WHERE packageName = :pkg")
     suspend fun removeBlockedApp(pkg: String)
+
+    @Query("UPDATE blocked_apps SET isBlocked = 0")
+    suspend fun clearAllBlockedApps()
 }
 
 @Dao

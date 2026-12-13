@@ -21,8 +21,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -32,6 +36,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.coach.HeadmasterTtsManager
 import com.example.coach.OfflineHeadmasterBank
+import com.example.data.local.EmergencyOverrideEntity
 import com.example.data.local.FocusDatabase
 import com.example.data.local.UserSettings
 import com.example.data.local.UserSettingsStore
@@ -41,7 +46,9 @@ import com.example.domain.RewardIntegrityEngine
 import com.example.focus.FocusTimerService
 import com.example.model.DisciplineMode
 import com.example.model.TaskStatus
+import com.example.model.UiLanguage
 import com.example.reminders.DisciplineWatchdogWorker
+import com.example.ui.theme.paletteFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +73,10 @@ class AppMonitorService : Service() {
     private var overlayView: View? = null
     private var windowManager: WindowManager? = null
     private var lastBlockedLaunchTime = 0L
+    private var lastObservedForegroundPkg: String? = null
+    private var activeRewardPkg: String? = null
+    private var activeRewardLastTickMs: Long = 0L
+    private var activeRewardAccumulatedMs: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -110,7 +121,7 @@ class AppMonitorService : Service() {
                 if (!hasUsage || !hasOverlay) {
                     updateNotification(
                         "Protection Disabled — Permission Missing",
-                        "Grant Usage Access and Overlay permission in Focus Commander to restore app blocking."
+                        "Grant Usage Access and Overlay permission in Focus Master to restore app blocking."
                     )
                     removeOverlay()
                     delay(4_000L)
@@ -119,7 +130,11 @@ class AppMonitorService : Service() {
 
                 val activeBlocked = db.blockedAppDao().getActiveBlockedAppsOnce()
                 val blockedMap = activeBlocked.associateBy { it.packageName }
-                val foregroundPkg = UsageStatsHelper.detectCurrentForegroundPackage(this@AppMonitorService)
+                val foregroundPkg = UsageStatsHelper.detectCurrentForegroundPackage(
+                    this@AppMonitorService,
+                    fallbackPkg = lastObservedForegroundPkg
+                )
+                lastObservedForegroundPkg = foregroundPkg
                 val timerActive = FocusTimerService.timerState.value.isRunning
 
                 val shouldEnforceNow = shouldEnforceBlocking(
@@ -144,25 +159,43 @@ class AppMonitorService : Service() {
                             unlockState is EntertainmentUnlockState.Unlocked
 
                         if (!canSpendReward) {
+                            resetRewardTimer()
                             val reason = buildBlockReason(timerActive, settings, unlockState)
+                            val pendingCount = tasks.count { it.status != TaskStatus.COMPLETED.name }
                             val now = System.currentTimeMillis()
                             if (now - lastBlockedLaunchTime > 4_000L) {
                                 lastBlockedLaunchTime = now
                                 db.blockedAppDao().incrementBlockCount(foregroundPkg, now)
-                                val pendingCount = tasks.count { it.status != TaskStatus.COMPLETED.name }
-                                val spoken = OfflineHeadmasterBank.blockingWarning(appLabel, settings.ttsLanguage, pendingCount)
+                                val spoken = OfflineHeadmasterBank.blockingWarning(
+                                    appLabel = appLabel,
+                                    language = settings.ttsLanguage,
+                                    pendingCount = pendingCount,
+                                    totalTaskCount = tasks.size,
+                                    timerActive = timerActive
+                                )
                                 ttsManager.speak(spoken, settings)
                             }
                             withContext(Dispatchers.Main) {
-                                showOverlayIfNeeded(foregroundPkg, appLabel, reason, pendingCount = tasks.count { it.status != TaskStatus.COMPLETED.name })
+                                showOverlayIfNeeded(
+                                    packageName = foregroundPkg,
+                                    appLabel = appLabel,
+                                    reason = reason,
+                                    pendingCount = pendingCount,
+                                    totalTaskCount = tasks.size,
+                                    timerActive = timerActive,
+                                    settings = settings
+                                )
                             }
                         } else {
+                            trackAndDeductRewardUsage(foregroundPkg, appLabel, rewardEngine)
                             withContext(Dispatchers.Main) { removeOverlay() }
                         }
                     } else {
+                        resetRewardTimer()
                         withContext(Dispatchers.Main) { removeOverlay() }
                     }
                 } else {
+                    resetRewardTimer()
                     withContext(Dispatchers.Main) { removeOverlay() }
                 }
 
@@ -176,6 +209,34 @@ class AppMonitorService : Service() {
         }
     }
 
+    private fun resetRewardTimer() {
+        activeRewardPkg = null
+        activeRewardLastTickMs = 0L
+        activeRewardAccumulatedMs = 0L
+    }
+
+    private suspend fun trackAndDeductRewardUsage(
+        packageName: String,
+        appLabel: String,
+        rewardEngine: RewardIntegrityEngine
+    ) {
+        val now = System.currentTimeMillis()
+        if (activeRewardPkg != packageName) {
+            activeRewardPkg = packageName
+            activeRewardLastTickMs = now
+            activeRewardAccumulatedMs = 0L
+            return
+        }
+        val delta = (now - activeRewardLastTickMs).coerceIn(0L, 5_000L)
+        activeRewardLastTickMs = now
+        activeRewardAccumulatedMs += delta
+        if (activeRewardAccumulatedMs >= 60_000L) {
+            val minsToDeduct = (activeRewardAccumulatedMs / 60_000L).toInt()
+            activeRewardAccumulatedMs %= 60_000L
+            rewardEngine.consumeEntertainmentMinutes(minsToDeduct, appLabel)
+        }
+    }
+
     private fun shouldEnforceBlocking(
         settings: UserSettings,
         foregroundPkg: String?,
@@ -184,12 +245,15 @@ class AppMonitorService : Service() {
     ): Boolean {
         if (foregroundPkg == null) return false
         if (UsageStatsHelper.isEssentialProtectedPackage(this, foregroundPkg)) return false
-        if (timerActive && settings.disciplineMode == DisciplineMode.DEEP_FOCUS) {
-            // In Deep Focus during an active timer, block any non-essential third-party app.
-            return true
+        if (UsageStatsHelper.isBankOrFinancialApp(this, foregroundPkg)) return false
+        if (settings.allowEssentialCommunicationApps && UsageStatsHelper.isEssentialCommunicationPackage(foregroundPkg)) {
+            return false
         }
+        // Strict rule: ONLY apps explicitly blocked by the user are restricted.
+        // Productive tools like ChatGPT, Gmail, Docs, etc. are never blocked unless manually blocked.
         if (!blockedPackages.contains(foregroundPkg)) return false
         if (timerActive) return true
+        if (settings.disciplineMode == DisciplineMode.DEEP_FOCUS) return true
         if (!settings.blockingScheduleEnabled) return settings.disciplineMode == DisciplineMode.STRICT
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return RewardIntegrityEngine.isHourInWindow(hour, settings.blockingStartHour, settings.blockingEndHour)
@@ -202,9 +266,9 @@ class AppMonitorService : Service() {
     ): String {
         return when {
             timerActive && settings.disciplineMode == DisciplineMode.DEEP_FOCUS ->
-                "DEEP FOCUS SESSION ACTIVE — Only essential phone/system apps allowed."
+                "HARD MODE FOCUS ACTIVE — Selected distracting apps stay strictly locked."
             timerActive ->
-                "FOCUS TIMER ACTIVE — Distracting app blocked until session ends."
+                "FOCUS TIMER ACTIVE — Selected distracting app blocked until session ends."
             unlockState is EntertainmentUnlockState.Locked ->
                 "LOCKED (${settings.disciplineMode.title}): ${unlockState.reason}"
             else ->
@@ -216,58 +280,146 @@ class AppMonitorService : Service() {
         packageName: String,
         appLabel: String,
         reason: String,
-        pendingCount: Int
+        pendingCount: Int,
+        totalTaskCount: Int,
+        timerActive: Boolean,
+        settings: UserSettings
     ) {
         if (!Settings.canDrawOverlays(this)) return
         if (overlayView != null) return
 
-        val layout = LinearLayout(this).apply {
+        val palette = paletteFor(settings.appThemeStyle)
+        val canvasColor = palette.canvas.toArgb()
+        val cardColor = palette.card.toArgb()
+        val outlineColor = palette.outline.toArgb()
+        val textPrimaryColor = palette.textPrimary.toArgb()
+        val textSecondaryColor = palette.textSecondary.toArgb()
+        val tealColor = palette.tealPrimary.toArgb()
+        val crimsonColor = palette.crimsonError.toArgb()
+        val crimsonBgColor = palette.crimsonContainer.toArgb()
+        val onAccentColor = palette.onPrimaryAccent.toArgb()
+
+        val rootFrame = FrameLayout(this).apply {
+            setBackgroundColor(canvasColor)
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                    navigateToHomeScreen()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+        }
+
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#F5090F1E"))
-            val pad = dp(28)
+            val pad = dp(24)
             setPadding(pad, pad, pad, pad)
         }
 
+        val mainPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(22).toFloat()
+                setStroke(2, outlineColor)
+            }
+            val p = dp(22)
+            setPadding(p, p, p, p)
+        }
+
+        val overridePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(22).toFloat()
+                setStroke(2, crimsonColor)
+            }
+            val p = dp(22)
+            setPadding(p, p, p, p)
+        }
+
         val badge = TextView(this).apply {
-            text = "FOCUS COMMANDER • STRICT GUARD"
-            setTextColor(Color.parseColor("#EF4444"))
+            text = "FOCUS MASTER • DISCIPLINE GUARD"
+            setTextColor(crimsonColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
 
-        val title = TextView(this).apply {
-            text = "$appLabel is Blocked"
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, dp(8))
+        val blockedTitle = when (settings.uiLanguage) {
+            UiLanguage.BANGLA -> "$appLabel এখন ব্লক করা আছে"
+            UiLanguage.BANGLISH -> "$appLabel Ekhon Block Kora Ache"
+            UiLanguage.ENGLISH -> "$appLabel is Blocked"
         }
 
-        val bengaliQuote = TextView(this).apply {
-            text = "আবার কি $appLabel দেখতে এসেছ? তোমার $pendingCount টি কাজ এখনো শেষ হয়নি। ফিরে যাও এবং কাজ শুরু করো।"
-            setTextColor(Color.parseColor("#2DD4BF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        val title = TextView(this).apply {
+            text = blockedTitle
+            setTextColor(textPrimaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(12))
+            setPadding(0, dp(12), 0, dp(8))
+        }
+
+        val messageBody = when (settings.uiLanguage) {
+            UiLanguage.ENGLISH -> when {
+                timerActive -> "Focus Session is running! $appLabel stays locked until your timer finishes."
+                pendingCount > 0 -> "Stay on mission! You still have $pendingCount pending task(s). Complete your task first."
+                totalTaskCount == 0 -> "No tasks added or focus minutes earned today. Start a Focus Session or add a task first."
+                else -> "Daily tasks complete, but entertainment minutes or permitted window rules currently lock $appLabel."
+            }
+            UiLanguage.BANGLISH -> when {
+                timerActive -> "Ekhon Focus Session cholche! Timer shesh na howa porjonto $appLabel lock thakbe."
+                pendingCount > 0 -> "Abar ki $appLabel khulcho? Tomar ekhono $pendingCount ti kaj baki ache. Age kaj shesh koro!"
+                totalTaskCount == 0 -> "Aj ekhono kono kaj add kora hoyni o Focus minute joma hoyni. Age Focus shuru koro!"
+                else -> "Kaj shesh, kintu binodon somoy ba minute shesh hoyeche. Focus Master-e check koro."
+            }
+            UiLanguage.BANGLA -> when {
+                timerActive -> "এখন Focus Session চলছে! টাইমার শেষ না হওয়া পর্যন্ত $appLabel বন্ধ থাকবে।"
+                pendingCount > 0 -> "আবার কি $appLabel দেখতে এসেছ? তোমার $pendingCount টি কাজ এখনো বাকি। ফিরে যাও এবং কাজ শুরু করো।"
+                totalTaskCount == 0 -> "আজ এখনো কোনো কাজ যোগ করা হয়নি এবং Focus মিনিট জমা হয়নি। আগে কাজ শেষ করো অথবা Focus Session চালাও।"
+                else -> "সব কাজ শেষ, তবে এখন বিনোদন ব্যবহারের সময় বা অর্জিত মিনিট পূর্ণ হয়নি। Focus Master-এ অবস্থা দেখো।"
+            }
+        }
+
+        val motivationText = TextView(this).apply {
+            text = messageBody
+            setTextColor(tealColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(10))
         }
 
         val reasonText = TextView(this).apply {
             text = reason
-            setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(textSecondaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
+            setPadding(0, 0, 0, dp(20))
+        }
+
+        val returnBtnLabel = when (settings.uiLanguage) {
+            UiLanguage.BANGLA -> "কাজে ফিরে যান (FOCUS MASTER)"
+            UiLanguage.BANGLISH -> "KAJE FIRE JAN (FOCUS MASTER)"
+            UiLanguage.ENGLISH -> "RETURN TO ASSIGNED TASK"
         }
 
         val returnButton = Button(this).apply {
-            text = "RETURN TO ASSIGNED TASK"
-            setTextColor(Color.parseColor("#090F1E"))
+            text = returnBtnLabel
+            setTextColor(onAccentColor)
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#14B8A6"))
+                setColor(tealColor)
                 cornerRadius = dp(14).toFloat()
             }
             setPadding(dp(20), dp(14), dp(20), dp(14))
@@ -277,42 +429,191 @@ class AppMonitorService : Service() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(EXTRA_RETURN_TO_TASKS, true)
                 }
-                startActivity(homeIntent)
+                val pi = PendingIntent.getActivity(
+                    this@AppMonitorService,
+                    202,
+                    homeIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                runCatching { pi.send() }.onFailure { runCatching { startActivity(homeIntent) } }
             }
+        }
+
+        val overrideBtnLabel = when (settings.uiLanguage) {
+            UiLanguage.BANGLA -> "জরুরি আনলক (৫ মিনিট • লগ হবে)"
+            UiLanguage.BANGLISH -> "Emergency Override (5 Min • Logged)"
+            UiLanguage.ENGLISH -> "Emergency Override (Logged)"
         }
 
         val overrideButton = Button(this).apply {
-            text = "Emergency Override (Logged)"
-            setTextColor(Color.parseColor("#FCA5A5"))
+            text = overrideBtnLabel
+            setTextColor(crimsonColor)
+            typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#45121B"))
+                setColor(crimsonBgColor)
                 cornerRadius = dp(12).toFloat()
-                setStroke(2, Color.parseColor("#EF4444"))
+                setStroke(2, crimsonColor)
             }
             setPadding(dp(16), dp(12), dp(16), dp(12))
             setOnClickListener {
-                removeOverlay()
-                val overrideIntent = Intent(this@AppMonitorService, BlockedInterstitialActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    putExtra(BlockedInterstitialActivity.EXTRA_PKG, packageName)
-                    putExtra(BlockedInterstitialActivity.EXTRA_LABEL, appLabel)
-                    putExtra(BlockedInterstitialActivity.EXTRA_REASON, reason)
-                }
-                startActivity(overrideIntent)
+                mainPanel.visibility = View.GONE
+                overridePanel.visibility = View.VISIBLE
             }
         }
 
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, dp(14))
+        val homeBtnLabel = when (settings.uiLanguage) {
+            UiLanguage.BANGLA -> "হোম স্ক্রিনে বের হয়ে যান"
+            UiLanguage.BANGLISH -> "Phone Home Screen-e Jan"
+            UiLanguage.ENGLISH -> "Exit to Phone Home Screen"
         }
 
-        layout.addView(badge)
-        layout.addView(title)
-        layout.addView(bengaliQuote)
-        layout.addView(reasonText)
-        layout.addView(returnButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        layout.addView(spacer)
-        layout.addView(overrideButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val homeButton = Button(this).apply {
+            text = homeBtnLabel
+            setTextColor(textSecondaryColor)
+            background = GradientDrawable().apply {
+                setColor(canvasColor)
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, outlineColor)
+            }
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setOnClickListener { navigateToHomeScreen() }
+        }
+
+        mainPanel.addView(badge)
+        mainPanel.addView(title)
+        mainPanel.addView(motivationText)
+        mainPanel.addView(reasonText)
+        mainPanel.addView(returnButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        mainPanel.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
+        mainPanel.addView(overrideButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        mainPanel.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(10)) })
+        mainPanel.addView(homeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Embedded Emergency Override Panel (bypasses OEM Background Activity Launch blocks)
+        val overrideTitle = TextView(this).apply {
+            text = when (settings.uiLanguage) {
+                UiLanguage.BANGLA -> "জরুরি আনলক (৫ মিনিট)"
+                UiLanguage.BANGLISH -> "Emergency Override (5 Min Unlock)"
+                UiLanguage.ENGLISH -> "Emergency Override (5-Min Unlock)"
+            }
+            setTextColor(crimsonColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+
+        val overrideDesc = TextView(this).apply {
+            text = when (settings.uiLanguage) {
+                UiLanguage.BANGLA -> "সত্যিকারের জরুরি কাজ থাকলে নিচে কারণ লিখুন (কমপক্ষে ৮ অক্ষর)। $appLabel ৫ মিনিটের জন্য আনলক হবে এবং স্থায়ী লগে রেকর্ড হবে।"
+                UiLanguage.BANGLISH -> "Joruri dorkar thakle niche karon likhun (kompokkhe 8 okkhor). $appLabel 5 minute-er jonno khulbe ebong permanent log-e thakbe."
+                UiLanguage.ENGLISH -> "Grants 5 minutes of emergency access to $appLabel. Your reason is permanently recorded in Discipline Audit Logs and reduces Focus Score."
+            }
+            setTextColor(textSecondaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14))
+        }
+
+        val reasonInput = EditText(this).apply {
+            hint = when (settings.uiLanguage) {
+                UiLanguage.BANGLA -> "জরুরি কারণ লিখুন (কমপক্ষে ৮ অক্ষর)..."
+                UiLanguage.BANGLISH -> "Joruri karon likhun (8+ okkhor)..."
+                UiLanguage.ENGLISH -> "Enter honest reason (min 8 chars)..."
+            }
+            setTextColor(textPrimaryColor)
+            setHintTextColor(textSecondaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            minLines = 2
+            background = GradientDrawable().apply {
+                setColor(canvasColor)
+                cornerRadius = dp(12).toFloat()
+                setStroke(2, outlineColor)
+            }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+
+        val errorNotice = TextView(this).apply {
+            setTextColor(crimsonColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            visibility = View.GONE
+            setPadding(0, dp(6), 0, dp(6))
+        }
+
+        val confirmOverrideBtn = Button(this).apply {
+            text = when (settings.uiLanguage) {
+                UiLanguage.BANGLA -> "লগ করে ৫ মিনিট আনলক করুন"
+                UiLanguage.BANGLISH -> "Log Kore 5 Min Unlock Korun"
+                UiLanguage.ENGLISH -> "Confirm 5-Min Emergency Unlock"
+            }
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                setColor(crimsonColor)
+                cornerRadius = dp(12).toFloat()
+            }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnClickListener {
+                val input = reasonInput.text?.toString()?.trim().orEmpty()
+                if (input.length < 8) {
+                    errorNotice.text = when (settings.uiLanguage) {
+                        UiLanguage.BANGLA -> "কমপক্ষে ৮ অক্ষরের পরিষ্কার কারণ লিখুন।"
+                        UiLanguage.BANGLISH -> "Kompokkhe 8 okkhor-er karon likhun."
+                        UiLanguage.ENGLISH -> "Please write an honest reason (at least 8 characters)."
+                    }
+                    errorNotice.visibility = View.VISIBLE
+                } else {
+                    grantTemporaryOverride(packageName, 5)
+                    scope.launch {
+                        FocusDatabase.getInstance(this@AppMonitorService)
+                            .proofAndRewardDao()
+                            .insertEmergencyOverride(
+                                EmergencyOverrideEntity(
+                                    targetPackageName = packageName,
+                                    targetAppLabel = appLabel,
+                                    reason = input,
+                                    grantedMinutes = 5
+                                )
+                            )
+                    }
+                    removeOverlay()
+                }
+            }
+        }
+
+        val backOverrideBtn = Button(this).apply {
+            text = when (settings.uiLanguage) {
+                UiLanguage.BANGLA -> "পেছনে যান"
+                UiLanguage.BANGLISH -> "Back Korun"
+                UiLanguage.ENGLISH -> "Back"
+            }
+            setTextColor(textSecondaryColor)
+            background = GradientDrawable().apply {
+                setColor(canvasColor)
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, outlineColor)
+            }
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setOnClickListener {
+                errorNotice.visibility = View.GONE
+                overridePanel.visibility = View.GONE
+                mainPanel.visibility = View.VISIBLE
+            }
+        }
+
+        overridePanel.addView(overrideTitle)
+        overridePanel.addView(overrideDesc)
+        overridePanel.addView(reasonInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        overridePanel.addView(errorNotice)
+        overridePanel.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
+        overridePanel.addView(confirmOverrideBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        overridePanel.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(10)) })
+        overridePanel.addView(backOverrideBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        container.addView(mainPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        container.addView(overridePanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        scrollView.addView(container, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        rootFrame.addView(scrollView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -327,14 +628,26 @@ class AppMonitorService : Service() {
             overlayType,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
 
         runCatching {
-            windowManager?.addView(layout, params)
-            overlayView = layout
+            windowManager?.addView(rootFrame, params)
+            overlayView = rootFrame
         }.onFailure {
             Log.e(TAG, "Failed to attach overlay window", it)
         }
+    }
+
+    private fun navigateToHomeScreen() {
+        removeOverlay()
+        lastObservedForegroundPkg = null
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { startActivity(homeIntent) }
     }
 
     private fun removeOverlay() {

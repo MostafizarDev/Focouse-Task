@@ -24,7 +24,15 @@ class RewardIntegrityEngine(private val db: FocusDatabase) {
 
     suspend fun validateTaskCompletion(task: TaskEntity): TaskCompletionCheck {
         val proofs = db.proofAndRewardDao().getProofsForTask(task.id)
-        val completedSessions = db.focusSessionDao().getCompletedSessionsForTask(task.id)
+        val byId = db.focusSessionDao().getCompletedSessionsForTask(task.id)
+        val completedSessions = if (byId.isNotEmpty()) {
+            byId
+        } else {
+            db.focusSessionDao().getAllCompletedSessionsOnce().filter {
+                (it.taskId == task.id || it.taskTitle.equals(task.title, ignoreCase = true)) &&
+                    it.startedAtMillis >= task.createdAtMillis - 60_000L
+            }
+        }
         val missing = mutableListOf<String>()
 
         if (task.requirePhotoProof && proofs.none { it.proofTypesSubmitted.contains(ProofType.PHOTO.name) && !it.mediaUriString.isNullOrBlank() }) {
@@ -122,26 +130,36 @@ class RewardIntegrityEngine(private val db: FocusDatabase) {
     suspend fun evaluateAndGrantMandatoryDailyBonus(settings: UserSettings): Int {
         val today = DateKeys.today()
         return db.withTransaction {
-            val alreadyGranted = db.proofAndRewardDao().countSourceEntriesForDate(today, "MANDATORY_BONUS") > 0
+            val alreadyGranted =
+                db.proofAndRewardDao().countSourceEntriesForDate(today, "MANDATORY_BONUS") > 0 ||
+                    db.proofAndRewardDao().countSourceEntriesForDate(today, "ALL_TASKS_BONUS") > 0
             if (alreadyGranted) return@withTransaction 0
 
             val tasks = db.taskDao().getAllTasksOnce()
-            val mandatoryTasks = tasks.filter { it.isMandatory }
-            if (mandatoryTasks.isEmpty()) return@withTransaction 0
+            if (tasks.isEmpty()) return@withTransaction 0
 
-            val allDone = mandatoryTasks.all { it.status == TaskStatus.COMPLETED.name }
-            if (!allDone) return@withTransaction 0
+            val mandatoryTasks = tasks.filter { it.isMandatory }
+            val allMandatoryDone = mandatoryTasks.isNotEmpty() &&
+                mandatoryTasks.all { it.status == TaskStatus.COMPLETED.name }
+            val allTasksDone = tasks.all { it.status == TaskStatus.COMPLETED.name }
+            if (!allMandatoryDone && !allTasksDone) return@withTransaction 0
 
             val alreadyEarned = db.proofAndRewardDao().getEarnedMinutesForDate(today)
             val remainingCap = (settings.maxDailyEntertainmentMinutes - alreadyEarned).coerceAtLeast(0)
             val bonus = settings.mandatoryTasksBonusMinutes.coerceAtMost(remainingCap)
             if (bonus > 0) {
+                val sourceType = if (allMandatoryDone) "MANDATORY_BONUS" else "ALL_TASKS_BONUS"
+                val reason = if (allMandatoryDone) {
+                    "All mandatory daily tasks completed with proof"
+                } else {
+                    "All daily tasks completed"
+                }
                 db.proofAndRewardDao().insertRewardEntry(
                     RewardLedgerEntity(
                         dateKey = today,
                         minutesDelta = bonus,
-                        reason = "All mandatory daily tasks completed with proof",
-                        sourceType = "MANDATORY_BONUS"
+                        reason = reason,
+                        sourceType = sourceType
                     )
                 )
             }
@@ -182,20 +200,27 @@ class RewardIntegrityEngine(private val db: FocusDatabase) {
                 availableMinutes = netMinutesToday.coerceAtLeast(0)
             )
         }
-        val inPermittedHours = isHourInWindow(
-            currentHour,
-            settings.permittedEntertainmentStartHour,
-            settings.permittedEntertainmentEndHour
-        )
-        if (!inPermittedHours) {
-            return EntertainmentUnlockState.Locked(
-                reason = "Outside permitted entertainment window (${settings.permittedEntertainmentStartHour}:00–${settings.permittedEntertainmentEndHour}:00)",
-                availableMinutes = netMinutesToday.coerceAtLeast(0)
+        if (settings.enforceEntertainmentTimeWindow) {
+            val inPermittedHours = isHourInWindow(
+                currentHour,
+                settings.permittedEntertainmentStartHour,
+                settings.permittedEntertainmentEndHour
             )
+            if (!inPermittedHours) {
+                return EntertainmentUnlockState.Locked(
+                    reason = "Outside permitted entertainment window (${settings.permittedEntertainmentStartHour}:00–${settings.permittedEntertainmentEndHour}:00)",
+                    availableMinutes = netMinutesToday.coerceAtLeast(0)
+                )
+            }
         }
         if (netMinutesToday <= 0) {
+            val msg = if (tasks.isEmpty()) {
+                "No tasks added & 0 focus minutes earned today. Add & complete a task or finish a Focus Session first."
+            } else {
+                "0 entertainment minutes earned. Complete remaining tasks or finish a Focus Session first."
+            }
             return EntertainmentUnlockState.Locked(
-                reason = "0 entertainment minutes earned. Complete focus sessions first.",
+                reason = msg,
                 availableMinutes = 0
             )
         }

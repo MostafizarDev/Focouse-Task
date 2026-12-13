@@ -107,7 +107,7 @@ object DeviceOwnerController {
     fun safelyClearDeviceOwner(context: Context): Result<Unit> {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         if (!dpm.isDeviceOwnerApp(context.packageName)) {
-            return Result.failure(IllegalStateException("Focus Commander is not currently Device Owner."))
+            return Result.failure(IllegalStateException("Focus Master is not currently Device Owner."))
         }
         return runCatching {
             dpm.clearDeviceOwnerApp(context.packageName)

@@ -50,14 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserSettings
 import com.example.model.CoachLanguage
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.BlueContainer
-import com.example.ui.theme.CrimsonContainer
-import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealContainer
-import com.example.ui.theme.TealPrimary
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.CoachMessage
 import com.example.viewmodel.CoachUiState
 import com.example.viewmodel.MainUiState
@@ -72,6 +66,8 @@ fun AiHeadmasterScreen(
     onStopSpeaking: () -> Unit,
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit
 ) {
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var inputText by remember { mutableStateOf("") }
     var speakRepliesAutomatically by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -106,7 +102,7 @@ fun AiHeadmasterScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("AI Headmaster", style = MaterialTheme.typography.headlineLarge)
+                    Text(strings.hubCoach, style = MaterialTheme.typography.headlineLarge)
                     Text(
                         text = if (state.settings.offlineCoachOnly) {
                             "Offline Headmaster Engine • ${state.settings.coachLanguage.label}"
@@ -114,14 +110,14 @@ fun AiHeadmasterScreen(
                             "Gemini (${state.settings.primaryGeminiModel}) + Offline Fallback • ${state.settings.coachLanguage.label}"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.textSecondary
                     )
                 }
                 IconButton(
                     onClick = onStopSpeaking,
                     modifier = Modifier.testTag("stop_tts_button")
                 ) {
-                    Icon(Icons.Default.StopCircle, contentDescription = "Stop voice speech", tint = AmberWarning)
+                    Icon(Icons.Default.StopCircle, contentDescription = "Stop voice speech", tint = palette.amberWarning)
                 }
             }
 
@@ -180,7 +176,7 @@ fun AiHeadmasterScreen(
                 Text(
                     text = state.ttsStatus.statusDetail,
                     style = MaterialTheme.typography.labelSmall,
-                    color = AmberWarning,
+                    color = palette.amberWarning,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
             }
@@ -205,17 +201,17 @@ fun AiHeadmasterScreen(
                     is CoachUiState.Loading -> {
                         item {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = NavyCard),
+                                colors = CardDefaults.cardColors(containerColor = palette.card),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, TealPrimary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.tealPrimary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.tealPrimary)
                                     Text("Headmaster is reviewing your focus & task queue...", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -224,13 +220,13 @@ fun AiHeadmasterScreen(
                     is CoachUiState.Streaming -> {
                         item {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = NavyCard),
+                                colors = CardDefaults.cardColors(containerColor = palette.card),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, TealPrimary.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.tealPrimary.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("HEADMASTER (LIVE)", style = MaterialTheme.typography.labelSmall, color = TealPrimary)
+                                    Text("HEADMASTER (LIVE)", style = MaterialTheme.typography.labelSmall, color = palette.tealPrimary)
                                     Text(coachUiState.text, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
@@ -239,18 +235,18 @@ fun AiHeadmasterScreen(
                     is CoachUiState.Error -> {
                         item {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = CrimsonContainer),
+                                colors = CardDefaults.cardColors(containerColor = palette.crimsonContainer),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, CrimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, palette.crimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.WarningAmber, contentDescription = null, tint = CrimsonError, modifier = Modifier.size(18.dp))
-                                    Text(coachUiState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                                    Icon(Icons.Default.WarningAmber, contentDescription = null, tint = palette.crimsonError, modifier = Modifier.size(18.dp))
+                                    Text(coachUiState.message, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
                                 }
                             }
                         }
@@ -263,7 +259,7 @@ fun AiHeadmasterScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(palette.canvas)
                     .padding(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -275,7 +271,7 @@ fun AiHeadmasterScreen(
                     Text(
                         text = "Note: AI Coach cannot unlock entertainment or alter proof rules.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.textSecondary,
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
@@ -310,7 +306,7 @@ fun AiHeadmasterScreen(
                             .size(48.dp)
                             .testTag("ai_send_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt to AI Headmaster", tint = TealPrimary)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt to AI Headmaster", tint = palette.tealPrimary)
                     }
                 }
             }
@@ -323,8 +319,9 @@ private fun HeadmasterMessageBubble(
     message: CoachMessage,
     onSpeak: () -> Unit
 ) {
-    val bg = if (message.isUser) BlueContainer else NavyCard
-    val border = if (message.isUser) TealPrimary.copy(alpha = 0.4f) else NavyOutline
+    val palette = LocalFocusPalette.current
+    val bg = if (message.isUser) palette.blueContainer else palette.card
+    val border = if (message.isUser) palette.tealPrimary.copy(alpha = 0.4f) else palette.outline
     Card(
         colors = CardDefaults.cardColors(containerColor = bg),
         modifier = Modifier
@@ -341,7 +338,7 @@ private fun HeadmasterMessageBubble(
                     Icon(
                         imageVector = Icons.Default.Psychology,
                         contentDescription = null,
-                        tint = if (message.isUser) MaterialTheme.colorScheme.secondary else TealPrimary,
+                        tint = if (message.isUser) palette.blueSecondary else palette.tealPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -352,7 +349,7 @@ private fun HeadmasterMessageBubble(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (message.isUser) MaterialTheme.colorScheme.secondary else TealPrimary
+                        color = if (message.isUser) palette.blueSecondary else palette.tealPrimary
                     )
                 }
                 if (!message.isUser) {

@@ -53,7 +53,7 @@ object EnforcementHealthEvaluator {
             "xiaomi" in lowerMfg || "redmi" in lowerMfg || "poco" in lowerMfg ->
                 "MIUI/HyperOS: Enable 'Autostart', 'Display pop-up windows while running in background', and set Battery Saver to 'No restrictions'."
             "samsung" in lowerMfg ->
-                "OneUI: Remove Focus Commander from 'Sleeping apps' / 'Deep sleeping apps' and set Battery to 'Unrestricted'."
+                "OneUI: Remove Focus Master from 'Sleeping apps' / 'Deep sleeping apps' and set Battery to 'Unrestricted'."
             "oppo" in lowerMfg || "realme" in lowerMfg || "oneplus" in lowerMfg ->
                 "ColorOS/OxygenOS: Allow 'Auto-launch', lock app in Recents, and allow 'Background activity'."
             "vivo" in lowerMfg || "iqoo" in lowerMfg ->

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,143 +21,210 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.blocker.EnforcementHealthEvaluator
 import com.example.blocker.EnforcementHealthReport
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealPrimary
+import com.example.data.local.UserSettings
+import com.example.model.AppThemeStyle
+import com.example.model.CoachLanguage
+import com.example.model.UiLanguage
+import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
+import com.example.ui.theme.paletteFor
 
 @Composable
 fun OnboardingScreen(
+    settings: UserSettings = UserSettings(),
     healthReport: EnforcementHealthReport?,
     onRefreshPermissions: () -> Unit,
+    onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit = {},
     onConfirmStrictActivation: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { onRefreshPermissions() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.TopCenter
+    Surface(
+        color = palette.canvas,
+        contentColor = palette.textPrimary,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 600.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .widthIn(max = 600.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_command_banner_1797142056385),
-                    contentDescription = "Focus Commander command banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.Bottom
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .clip(RoundedCornerShape(22.dp))
                 ) {
-                    Text(
-                        text = "FOCUS COMMANDER",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                    Image(
+                        painter = painterResource(id = R.drawable.img_natural_focus_banner_1797160570264),
+                        contentDescription = "FOCUS MASTER natural study desk banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Text(
-                        text = "RESPONSIBILITY FIRST, ENTERTAINMENT LATER",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TealPrimary
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.22f), palette.canvas.copy(alpha = 0.88f))
+                                )
+                            )
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        StatusPill(text = "DISCIPLINE & DAILY ROUTINE", accent = Color.White)
+                        Column {
+                            Text(
+                                text = "FOCUS MASTER",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "RESPONSIBILITY FIRST, ENTERTAINMENT LATER",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.tealBright
+                            )
+                        }
+                    }
                 }
-            }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = NavyCard),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                // Instant Language & Color Theme Switcher
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = TealPrimary)
+                        Icon(Icons.Default.Translate, contentDescription = null, tint = palette.tealPrimary)
+                        Text(strings.onboardingLanguageTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UiLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = settings.uiLanguage == lang,
+                                onClick = {
+                                    val syncedCoach = when (lang) {
+                                        UiLanguage.ENGLISH -> CoachLanguage.ENGLISH
+                                        UiLanguage.BANGLA -> CoachLanguage.BENGALI
+                                        UiLanguage.BANGLISH -> CoachLanguage.BILINGUAL
+                                    }
+                                    onUpdateSettings {
+                                        it.copy(
+                                            uiLanguage = lang,
+                                            coachLanguage = syncedCoach,
+                                            ttsLanguage = syncedCoach
+                                        )
+                                    }
+                                },
+                                label = { Text(lang.label) },
+                                modifier = Modifier.testTag("onboarding_lang_${lang.name}")
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = palette.blueSecondary)
+                        Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppThemeStyle.entries.forEach { theme ->
+                            val preview = paletteFor(theme)
+                            FilterChip(
+                                selected = settings.appThemeStyle == theme,
+                                onClick = { onUpdateSettings { it.copy(appThemeStyle = theme) } },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(preview.tealPrimary)
+                                            .border(1.5.dp, preview.canvas, CircleShape)
+                                    )
+                                },
+                                label = { Text(theme.label) },
+                                modifier = Modifier.testTag("onboarding_theme_${theme.name}")
+                            )
+                        }
+                    }
+                }
+
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = palette.tealPrimary)
                         Text("Default Strict Discipline Profile", style = MaterialTheme.typography.titleLarge)
                     }
                     Text(
                         text = "Confirm your starting rules (editable anytime in Settings):",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.textSecondary
                     )
-                    ProfileBullet("Discipline Mode", "STRICT (Mandatory tasks & proof-gated unlocks)")
-                    ProfileBullet("UI Language", "English")
-                    ProfileBullet("AI Headmaster & Voice", "Bengali (বাংলা) default + English bilingual support")
-                    ProfileBullet("App Blocking Level", "MAXIMUM supported (UsageStats + Overlay guard)")
-                    ProfileBullet("Proof System", "MIXED (Screenshot/Photo + Written Report + Confirm)")
+                    ProfileBullet("Discipline Mode", "STRICT (Mandatory tasks & proof unlocks)")
+                    ProfileBullet("UI Language", settings.uiLanguage.label)
+                    ProfileBullet("Color Theme", settings.appThemeStyle.label)
+                    ProfileBullet("App Blocking Level", "Selected Apps Only (Banks & Work Safe)")
+                    ProfileBullet("Proof System", "MIXED (Screenshot/Photo + Report + Confirm)")
                 }
-            }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = NavyCard),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = AmberWarning)
-                        Text("Special Android Permissions", style = MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Default.Security, contentDescription = null, tint = palette.amberWarning)
+                        Text(strings.permissionsSection, style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        text = "Standard Android app blocking requires Usage Access and Display Over Other Apps. Without them, Focus Commander honestly reports PROTECTION DISABLED instead of pretending apps are blocked.",
+                        text = "Standard Android app blocking requires Usage Access and Display Over Other Apps. Without them, Focus Master honestly reports PROTECTION DISABLED instead of pretending apps are blocked.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.textSecondary
                     )
                     val snap = healthReport?.snapshot
                     PermissionActionRow(
@@ -168,7 +236,7 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "2. Display Over Other Apps (blocking screen)",
+                        label = "2. Display Over Other Apps (blocking guard)",
                         granted = snap?.hasOverlayPermission == true,
                         testTag = "grant_overlay_btn",
                         onClick = {
@@ -176,7 +244,7 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "3. Notifications (reminders & persistent guard)",
+                        label = "3. Notifications (reminders & monitor)",
                         granted = snap?.hasNotificationPermission == true,
                         testTag = "grant_notifications_btn",
                         onClick = {
@@ -188,29 +256,26 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "4. Battery Unrestricted (reduce background kills)",
+                        label = "4. Battery Unrestricted (App Info → Battery)",
                         granted = snap?.isBatteryOptimizationExempt == true,
                         testTag = "grant_battery_btn",
                         onClick = {
-                            context.startActivity(EnforcementHealthEvaluator.batteryOptimizationSettingsIntent(context))
+                            context.startActivity(EnforcementHealthEvaluator.appDetailsSettingsIntent(context))
                         }
                     )
                 }
-            }
 
-            Button(
-                onClick = onConfirmStrictActivation,
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("confirm_strict_onboarding_btn")
-            ) {
-                Text(
-                    text = "Confirm & Enable STRICT Mode",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                Spacer(Modifier.height(2.dp))
+                CommandPrimaryButton(
+                    text = strings.onboardingConfirmBtn,
+                    icon = Icons.Default.VerifiedUser,
+                    onClick = onConfirmStrictActivation,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .testTag("confirm_strict_onboarding_btn")
                 )
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -218,12 +283,26 @@ fun OnboardingScreen(
 
 @Composable
 private fun ProfileBullet(label: String, value: String) {
+    val palette = LocalFocusPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+            modifier = Modifier.weight(0.42f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.58f)
+        )
     }
 }
 
@@ -234,29 +313,32 @@ private fun PermissionActionRow(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalFocusPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
                 contentDescription = null,
-                tint = if (granted) EmeraldSuccess else AmberWarning,
+                tint = if (granted) palette.emeraldSuccess else palette.amberWarning,
                 modifier = Modifier.size(18.dp)
             )
-            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
         }
-        OutlinedButton(
+        CommandTonalButton(
+            text = if (granted) "Granted" else "Grant",
+            accent = if (granted) palette.emeraldSuccess else palette.blueSecondary,
             onClick = onClick,
             modifier = Modifier.testTag(testTag)
-        ) {
-            Text(if (granted) "Granted" else "Open", style = MaterialTheme.typography.labelLarge)
-        }
+        )
     }
 }

@@ -153,7 +153,9 @@ data class ScheduleBlockEntity(
     val description: String,
     val blockType: String,
     val isCommitted: Boolean = true,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val alarmEnabled: Boolean = true,
+    val completedDateKey: String = ""
 )
 
 @Entity(tableName = "emergency_overrides")

@@ -67,7 +67,7 @@ class AiHeadmasterRepository {
         }
         return content {
             text(
-                "You are FOCUS COMMANDER's strict, honest, disciplined personal Headmaster. " +
+                "You are FOCUS MASTER's strict, honest, disciplined personal Headmaster. " +
                     "Philosophy: Responsibility First, Entertainment Later. " +
                     "Be direct, firm, and supportive without hollow flattery. Keep advice concrete and actionable. " +
                     "IMPORTANT: Never claim an image proves work completion with certainty, and never claim you can unlock entertainment time. " +

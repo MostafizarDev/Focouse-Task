@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="navy_bg">#FF090F1E</color>
-    <color name="navy_surface">#FF10192E</color>
-    <color name="teal_accent">#FF14B8A6</color>
+    <color name="navy_bg">#FF060A14</color>
+    <color name="navy_surface">#FF0B1120</color>
+    <color name="teal_accent">#FF00E5B0</color>
     <color name="blue_accent">#FF38BDF8</color>
-    <color name="crimson_alert">#FFEF4444</color>
-    <color name="emerald_success">#FF10B981</color>
+    <color name="crimson_alert">#FFFF4D6D</color>
+    <color name="emerald_success">#FF22C55E</color>
 </resources>

@@ -21,18 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,15 +54,12 @@ import com.example.blocker.InstalledLauncherApp
 import com.example.data.local.UserSettings
 import com.example.model.DisciplineMode
 import com.example.model.EnforcementHealthState
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CrimsonContainer
-import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.NavyCard
-import com.example.ui.theme.NavyOutline
-import com.example.ui.theme.TealPrimary
+import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.MainUiState
 
 @Composable
@@ -75,20 +71,31 @@ fun AppBlockerScreen(
     onToggleMonitorService: (Boolean) -> Unit,
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit,
     onToggleBlockedApp: (String, String, Boolean) -> Unit,
+    onBlockAllSocialDistractions: () -> Unit = {},
+    onClearAllBlockedApps: () -> Unit = {},
     onSafelyDeactivateDeviceOwner: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var showDeviceOwnerConfirm by remember { mutableStateOf(false) }
 
     val blockedMap = remember(state.blockedApps) { state.blockedApps.associateBy { it.packageName } }
+    val totalBlockedAttempts = remember(state.blockedApps) { state.blockedApps.sumOf { it.blockCount } }
     val displayApps = remember(installedApps, state.blockedApps, searchQuery) {
         val merged = buildList {
             state.blockedApps.forEach { b ->
-                add(InstalledLauncherApp(b.packageName, b.appLabel, true))
+                if (!com.example.blocker.UsageStatsHelper.isBankOrFinancialApp(context, b.packageName, b.appLabel)) {
+                    add(InstalledLauncherApp(b.packageName, b.appLabel, true))
+                }
             }
             installedApps.forEach { app ->
-                if (blockedMap[app.packageName] == null) add(app)
+                if (blockedMap[app.packageName] == null &&
+                    !com.example.blocker.UsageStatsHelper.isBankOrFinancialApp(context, app.packageName, app.label)
+                ) {
+                    add(app)
+                }
             }
         }
         if (searchQuery.isBlank()) merged
@@ -100,9 +107,9 @@ fun AppBlockerScreen(
     val health = state.enforcementHealth
     val healthState = health?.state ?: EnforcementHealthState.PROTECTION_DISABLED
     val (badgeBg, badgeFg) = when (healthState) {
-        EnforcementHealthState.PROTECTION_ACTIVE -> EmeraldContainer to EmeraldSuccess
-        EnforcementHealthState.PROTECTION_DEGRADED -> AmberContainer to AmberWarning
-        EnforcementHealthState.PROTECTION_DISABLED -> CrimsonContainer to CrimsonError
+        EnforcementHealthState.PROTECTION_ACTIVE -> palette.emeraldContainer to palette.emeraldSuccess
+        EnforcementHealthState.PROTECTION_DEGRADED -> palette.amberContainer to palette.amberWarning
+        EnforcementHealthState.PROTECTION_DISABLED -> palette.crimsonContainer to palette.crimsonError
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -120,7 +127,14 @@ fun AppBlockerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("App Blocker", style = MaterialTheme.typography.headlineLarge)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.appBlockerTitle, style = MaterialTheme.typography.headlineLarge)
+                        Text(
+                            text = "${state.blockedApps.count { it.isBlocked }} blocked apps • $totalBlockedAttempts launches intercepted",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
                     IconButton(onClick = onRefreshHealth, modifier = Modifier.testTag("refresh_blocker_health_btn")) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh status")
                     }
@@ -133,11 +147,11 @@ fun AppBlockerScreen(
                     colors = CardDefaults.cardColors(containerColor = badgeBg),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, badgeFg.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .border(1.dp, badgeFg.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
                         .testTag("enforcement_health_card")
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(healthState.badgeText, style = MaterialTheme.typography.titleLarge, color = badgeFg, fontWeight = FontWeight.Bold)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatusPill(text = healthState.badgeText, accent = badgeFg)
                         Text(
                             text = health?.summary ?: "Checking permissions and service state...",
                             style = MaterialTheme.typography.bodySmall
@@ -153,59 +167,117 @@ fun AppBlockerScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                            CommandPrimaryButton(
+                                text = if (state.isMonitorRunning) strings.stopGuard else strings.startGuard,
+                                icon = Icons.Default.Shield,
                                 onClick = { onToggleMonitorService(!state.isMonitorRunning) },
-                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                                modifier = Modifier.testTag("toggle_monitor_service_btn")
-                            ) {
-                                Text(if (state.isMonitorRunning) "Stop Guard" else "Start Guard")
-                            }
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("toggle_monitor_service_btn")
+                            )
                             if (health?.snapshot?.hasUsageAccess == false) {
-                                OutlinedButton(onClick = { context.startActivity(EnforcementHealthEvaluator.usageAccessSettingsIntent(context)) }) {
-                                    Text("Usage Access")
-                                }
+                                CommandTonalButton(
+                                    text = "Usage Access",
+                                    accent = palette.amberWarning,
+                                    onClick = { context.startActivity(EnforcementHealthEvaluator.usageAccessSettingsIntent(context)) }
+                                )
                             }
                             if (health?.snapshot?.hasOverlayPermission == false) {
-                                OutlinedButton(onClick = { context.startActivity(EnforcementHealthEvaluator.overlaySettingsIntent(context)) }) {
-                                    Text("Overlay")
-                                }
+                                CommandTonalButton(
+                                    text = "Overlay",
+                                    accent = palette.amberWarning,
+                                    onClick = { context.startActivity(EnforcementHealthEvaluator.overlaySettingsIntent(context)) }
+                                )
                             }
                         }
                         if (health?.snapshot?.isBatteryOptimizationExempt == false) {
-                            OutlinedButton(
-                                onClick = { context.startActivity(EnforcementHealthEvaluator.batteryOptimizationSettingsIntent(context)) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Disable Battery Optimization (Recommended)")
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CommandTonalButton(
+                                        text = "App Info → Battery (Easiest)",
+                                        accent = palette.tealPrimary,
+                                        onClick = { context.startActivity(EnforcementHealthEvaluator.appDetailsSettingsIntent(context)) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("open_app_info_battery_btn")
+                                    )
+                                    CommandTonalButton(
+                                        text = "All Apps Battery List",
+                                        accent = palette.blueSecondary,
+                                        onClick = { context.startActivity(EnforcementHealthEvaluator.batteryOptimizationSettingsIntent(context)) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Text(
+                                    text = "Tip: Tap 'App Info → Battery → Unrestricted'. If you use 'All Apps Battery List', switch the top dropdown from 'Not optimized' to 'All apps' to find FOCUS MASTER.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Discipline Mode Switcher
+            // One-Tap Block All Social Distractions + Discipline Mode
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Discipline Mode", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DisciplineMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = state.settings.disciplineMode == mode,
-                                    onClick = { onUpdateSettings { it.copy(disciplineMode = mode) } },
-                                    label = { Text(mode.title.removeSuffix(" Mode")) }
-                                )
-                            }
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Discipline Mode", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DisciplineMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.settings.disciplineMode == mode,
+                                onClick = { onUpdateSettings { it.copy(disciplineMode = mode) } },
+                                label = { Text(mode.title.removeSuffix(" Mode")) }
+                            )
                         }
-                        Text(
-                            text = state.settings.disciplineMode.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Text(
+                        text = state.settings.disciplineMode.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        text = strings.bankWorkSafetyNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.emeraldSuccess
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Protect WhatsApp & Urgent Messaging", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "Keep WhatsApp accessible for important messages even during Focus & Deep Focus.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.allowEssentialCommunicationApps,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(allowEssentialCommunicationApps = enabled) }
+                            },
+                            modifier = Modifier.testTag("protect_whatsapp_switch")
+                        )
+                    }
+                    CommandTonalButton(
+                        text = strings.lockSocialDefaults,
+                        icon = Icons.Default.Lock,
+                        accent = palette.crimsonError,
+                        onClick = onBlockAllSocialDistractions,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (state.blockedApps.any { it.isBlocked }) {
+                        CommandTonalButton(
+                            text = strings.unblockAll,
+                            accent = palette.blueSecondary,
+                            onClick = onClearAllBlockedApps,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("clear_all_blocked_apps_btn")
                         )
                     }
                 }
@@ -213,61 +285,52 @@ fun AppBlockerScreen(
 
             // Optional Advanced Device Owner Mode
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NavyOutline, RoundedCornerShape(16.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = AmberWarning)
-                            Text("Optional Device Owner & Lock Task Mode", style = MaterialTheme.typography.titleMedium)
-                        }
+                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = palette.amberWarning)
+                        Text("Optional Device Owner & Lock Task Mode", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = deviceOwnerEligibility.statusNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = deviceOwnerEligibility.statusNote,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = deviceOwnerEligibility.adbProvisionCommand,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = deviceOwnerEligibility.adbProvisionCommand,
-                                style = MaterialTheme.typography.labelSmall,
+                        IconButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("ADB Command", deviceOwnerEligibility.adbProvisionCommand))
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy ADB command")
+                        }
+                    }
+                    if (deviceOwnerEligibility.isDeviceOwner) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CommandPrimaryButton(
+                                text = if (state.settings.deviceOwnerConfirmed) "Suspend Blocked Apps" else "Confirm & Enable",
+                                onClick = { showDeviceOwnerConfirm = true },
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("ADB Command", deviceOwnerEligibility.adbProvisionCommand))
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy ADB command")
-                            }
+                            CommandTonalButton(
+                                text = "Enter Lock Task",
+                                accent = palette.blueSecondary,
+                                onClick = { (context as? Activity)?.let { DeviceOwnerController.startDeepFocusLockTask(it) } }
+                            )
                         }
-                        if (deviceOwnerEligibility.isDeviceOwner) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { showDeviceOwnerConfirm = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-                                ) {
-                                    Text(if (state.settings.deviceOwnerConfirmed) "Suspend Blocked Apps" else "Confirm & Enable")
-                                }
-                                OutlinedButton(
-                                    onClick = { (context as? Activity)?.let { DeviceOwnerController.startDeepFocusLockTask(it) } }
-                                ) {
-                                    Text("Enter Lock Task")
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onSafelyDeactivateDeviceOwner,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Safely Deactivate Device Owner")
-                            }
-                        }
+                        CommandTonalButton(
+                            text = "Safely Deactivate Device Owner",
+                            accent = palette.crimsonError,
+                            onClick = onSafelyDeactivateDeviceOwner,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -284,28 +347,44 @@ fun AppBlockerScreen(
             }
 
             items(displayApps, key = { it.packageName }) { app ->
-                val isBlocked = blockedMap[app.packageName]?.isBlocked == true
+                val isProtectedMsg = state.settings.allowEssentialCommunicationApps &&
+                    com.example.blocker.UsageStatsHelper.isEssentialCommunicationPackage(app.packageName)
+                val isBlocked = !isProtectedMsg && blockedMap[app.packageName]?.isBlocked == true
                 val blockCount = blockedMap[app.packageName]?.blockCount ?: 0
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NavyCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, if (isBlocked) CrimsonError.copy(alpha = 0.45f) else NavyOutline, RoundedCornerShape(14.dp))
+                CommandGlassCard(
+                    borderColor = when {
+                        isProtectedMsg -> palette.emeraldSuccess.copy(alpha = 0.45f)
+                        isBlocked -> palette.crimsonError.copy(alpha = 0.5f)
+                        else -> palette.outline
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Shield, contentDescription = null, tint = if (isBlocked) CrimsonError else TealPrimary)
-                                Text(app.label, style = MaterialTheme.typography.titleSmall)
+                                Icon(
+                                    Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = when {
+                                        isProtectedMsg -> palette.emeraldSuccess
+                                        isBlocked -> palette.crimsonError
+                                        else -> palette.tealPrimary
+                                    }
+                                )
+                                Text(app.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             }
                             Text(
-                                text = "${app.packageName} • Blocked $blockCount times",
+                                text = if (isProtectedMsg) {
+                                    "${app.packageName} • Protected for urgent messages"
+                                } else {
+                                    "${app.packageName} • Blocked $blockCount times"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isProtectedMsg) palette.emeraldSuccess else palette.textSecondary
                             )
                         }
                         Switch(
@@ -324,11 +403,13 @@ fun AppBlockerScreen(
     if (showDeviceOwnerConfirm) {
         AlertDialog(
             onDismissRequest = { showDeviceOwnerConfirm = false },
-            containerColor = NavyCard,
+            containerColor = palette.card,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
             title = { Text("Confirm Device Owner Enforcement") },
             text = {
                 Text(
-                    "Back up your data before enabling Device Owner policies. Suspending apps hides them during restricted periods, and Lock Task Mode keeps Focus Commander pinned until exited. Emergency power options remain accessible."
+                    "Back up your data before enabling Device Owner policies. Suspending apps hides them during restricted periods, and Lock Task Mode keeps Focus Master pinned until exited. Emergency power options remain accessible."
                 )
             },
             confirmButton = {

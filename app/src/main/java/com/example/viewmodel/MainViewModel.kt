@@ -52,6 +52,7 @@ import com.example.model.TaskCategory
 import com.example.model.TaskPriority
 import com.example.model.TaskStatus
 import com.example.reminders.ReminderScheduler
+import com.example.reminders.RoutineAlarmScheduler
 import com.example.sync.CloudSyncRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -156,8 +157,6 @@ class MainViewModel(
     private val _pendingProofTask = MutableStateFlow<TaskEntity?>(null)
     val pendingProofTask: StateFlow<TaskEntity?> = _pendingProofTask.asStateFlow()
 
-    private val todayKey = DateKeys.today()
-
     private val coreA = combine(
         settingsStore.settingsFlow,
         db.taskDao().observeAllTasks(),
@@ -169,7 +168,7 @@ class MainViewModel(
     }
 
     private val coreB = combine(
-        db.appUsageDao().observeUsageForDate(todayKey),
+        db.appUsageDao().observeUsageForDate(DateKeys.today()),
         db.appUsageDao().observeAllUsage(),
         db.proofAndRewardDao().observeProofRecords(),
         db.proofAndRewardDao().observeRewardLedger(),
@@ -195,14 +194,12 @@ class MainViewModel(
         _enforcementHealth,
         ttsManager.status
     ) { a, b, c, health, ttsStatus ->
-        val todaySessions = b.let {
-            c.timer
-            a.sessions.filter { DateKeys.fromMillis(it.startedAtMillis) == todayKey }
-        }
+        val currentDayKey = DateKeys.today()
+        val todaySessions = a.sessions.filter { DateKeys.fromMillis(it.startedAtMillis) == currentDayKey }
         val todayFocusMinutes = (todaySessions.sumOf { it.actualFocusedSeconds } / 60L).toInt()
         val todaySocialMinutes = b.todayUsage.filter { it.isSocialOrEntertainment }.sumOf { it.foregroundMinutes }
-        val todayOverrides = FocusScoreEngine.countOverridesForDate(c.overrides, todayKey)
-        val hasTodayLog = b.logs.any { it.dateKey == todayKey }
+        val todayOverrides = FocusScoreEngine.countOverridesForDate(c.overrides, currentDayKey)
+        val hasTodayLog = b.logs.any { it.dateKey == currentDayKey }
         val focusScore = FocusScoreEngine.compute(
             tasks = a.tasks,
             todayFocusMinutes = todayFocusMinutes,
@@ -212,7 +209,7 @@ class MainViewModel(
             hasTodayDailyLog = hasTodayLog
         )
         val netRewardToday = b.ledger
-            .filter { it.dateKey == todayKey }
+            .filter { it.dateKey == currentDayKey }
             .sumOf { it.minutesDelta }
             .coerceAtLeast(0)
         val unlockState = rewardEngine.evaluateEntertainmentUnlock(a.tasks, netRewardToday, a.settings)
@@ -271,11 +268,66 @@ class MainViewModel(
             _syncUserEmail.value = cloudSync.currentUser()?.email
 
             val apps = withContext(Dispatchers.IO) {
+                db.blockedAppDao().getActiveBlockedAppsOnce()
+                    .filter { UsageStatsHelper.isBankOrFinancialApp(appContext, it.packageName, it.appLabel) }
+                    .forEach { db.blockedAppDao().removeBlockedApp(it.packageName) }
                 UsageStatsHelper.getInstalledLaunchableApps(appContext)
             }
             _installedApps.value = apps
 
+            val blocks = withContext(Dispatchers.IO) {
+                db.dailyLogAndScheduleDao().getScheduleBlocksOnce()
+            }
+            RoutineAlarmScheduler.rescheduleAll(appContext, blocks)
+
             refreshTodayUsage()
+            checkMorningBriefingIfDue()
+        }
+    }
+
+    fun checkMorningBriefingIfDue() {
+        viewModelScope.launch {
+            val settings = settingsStore.settingsFlow.first()
+            if (!settings.onboardingConfirmed || !settings.autoMorningBriefingEnabled) return@launch
+            val today = DateKeys.today()
+            if (settings.lastMorningGreetingDateKey == today) return@launch
+
+            val cal = java.util.Calendar.getInstance()
+            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            val dayOfYear = cal.get(java.util.Calendar.DAY_OF_YEAR)
+            settingsStore.update { it.copy(lastMorningGreetingDateKey = today) }
+
+            val state = uiState.value
+            val pending = state.tasks.count { it.status != TaskStatus.COMPLETED.name }
+            val speech = OfflineHeadmasterBank.buildMorningGreetingSpeech(
+                language = settings.ttsLanguage,
+                pendingTasks = pending,
+                streakDays = state.streakDays,
+                dayIndex = dayOfYear,
+                hour = hour
+            )
+            if (settings.ttsEnabled) {
+                ttsManager.speak(speech, settings)
+            }
+        }
+    }
+
+    fun playDailyMotivationNow() {
+        val state = uiState.value
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val dayOfYear = cal.get(java.util.Calendar.DAY_OF_YEAR)
+        val pending = state.tasks.count { it.status != TaskStatus.COMPLETED.name }
+        val speech = OfflineHeadmasterBank.buildMorningGreetingSpeech(
+            language = state.settings.ttsLanguage,
+            pendingTasks = pending,
+            streakDays = state.streakDays,
+            dayIndex = dayOfYear,
+            hour = hour
+        )
+        val spoke = ttsManager.speak(speech, state.settings.copy(ttsEnabled = true), forceBypassCooldown = true)
+        if (!spoke) {
+            _toastMessage.value = "Speech engine initializing. Try again in a moment."
         }
     }
 
@@ -284,7 +336,7 @@ class MainViewModel(
             if (!EnforcementHealthEvaluator.hasUsageStatsPermission(appContext)) return@launch
             val blockedPkgs = db.blockedAppDao().getActiveBlockedAppsOnce().map { it.packageName }.toSet()
             val records = UsageStatsHelper.queryTodayAppUsage(appContext, blockedPkgs)
-            db.appUsageDao().replaceForDate(todayKey, records)
+            db.appUsageDao().replaceForDate(DateKeys.today(), records)
         }
     }
 
@@ -292,6 +344,8 @@ class MainViewModel(
         viewModelScope.launch {
             settingsStore.confirmOnboardingStrictDefaults()
             ReminderScheduler.scheduleAll(appContext, uiState.value.settings.repeatReminderIntervalMinutes)
+            val blocks = db.dailyLogAndScheduleDao().getScheduleBlocksOnce()
+            RoutineAlarmScheduler.rescheduleAll(appContext, blocks)
             val startRes = AppMonitorService.start(appContext)
             if (startRes.isFailure) {
                 _toastMessage.value = "Strict Mode enabled. Grant permissions in App Blocker to activate guard."
@@ -425,13 +479,24 @@ class MainViewModel(
         aiAdvisoryNote: String?
     ) {
         viewModelScope.launch {
+            val effectiveScreenshot = screenshotUri ?: if (task.requireScreenshotProof && !task.requirePhotoProof) photoUri else null
+            val effectivePhoto = photoUri ?: if (task.requirePhotoProof && !task.requireScreenshotProof) screenshotUri else null
             val types = buildList {
-                if (photoUri != null) add(ProofType.PHOTO.name)
-                if (screenshotUri != null) add(ProofType.SCREENSHOT.name)
+                if (effectivePhoto != null) add(ProofType.PHOTO.name)
+                if (effectiveScreenshot != null) add(ProofType.SCREENSHOT.name)
                 if (writtenReport.trim().length >= 10) add(ProofType.WRITTEN_REPORT.name)
                 if (manualConfirmed) add(ProofType.MANUAL_CONFIRMATION.name)
             }
-            val completedSessions = db.focusSessionDao().getCompletedSessionsForTask(task.id)
+            val completedById = db.focusSessionDao().getCompletedSessionsForTask(task.id)
+            val completedSessions = if (completedById.isNotEmpty()) {
+                completedById
+            } else {
+                uiState.value.sessions.filter {
+                    it.completed && !it.interrupted &&
+                        (it.taskId == task.id || it.taskTitle.equals(task.title, ignoreCase = true)) &&
+                        it.startedAtMillis >= task.createdAtMillis - 60_000L
+                }
+            }
             val allTypes = if (completedSessions.isNotEmpty()) types + ProofType.FOCUS_SESSION.name else types
 
             val record = ProofRecordEntity(
@@ -439,7 +504,7 @@ class MainViewModel(
                 taskTitle = task.title,
                 proofTypesSubmitted = allTypes.joinToString(","),
                 writtenReport = writtenReport.trim(),
-                mediaUriString = (screenshotUri ?: photoUri)?.toString(),
+                mediaUriString = (effectiveScreenshot ?: effectivePhoto)?.toString(),
                 proofTypePrimary = allTypes.firstOrNull() ?: ProofType.WRITTEN_REPORT.name,
                 focusSessionId = completedSessions.firstOrNull()?.id,
                 aiAdvisoryNote = aiAdvisoryNote,
@@ -521,6 +586,17 @@ class MainViewModel(
 
     fun toggleBlockedApp(pkg: String, label: String, currentlyBlocked: Boolean) {
         viewModelScope.launch {
+            if (!currentlyBlocked && UsageStatsHelper.isBankOrFinancialApp(appContext, pkg, label)) {
+                _toastMessage.value = "$label is a banking/financial app and is permanently excluded for your security."
+                return@launch
+            }
+            if (!currentlyBlocked &&
+                uiState.value.settings.allowEssentialCommunicationApps &&
+                UsageStatsHelper.isEssentialCommunicationPackage(pkg)
+            ) {
+                _toastMessage.value = "$label is protected for urgent messages. Turn off 'Protect WhatsApp & Urgent Messaging' first if you really want to block it."
+                return@launch
+            }
             val existing = db.blockedAppDao().getBlockedApp(pkg)
             db.blockedAppDao().upsertBlockedApp(
                 existing?.copy(isBlocked = !currentlyBlocked, appLabel = label)
@@ -529,6 +605,36 @@ class MainViewModel(
             if (uiState.value.settings.deviceOwnerConfirmed && _deviceOwnerEligibility.value.isDeviceOwner) {
                 DeviceOwnerController.setPackagesSuspended(appContext, listOf(pkg), !currentlyBlocked)
             }
+        }
+    }
+
+    fun clearAllBlockedApps() {
+        viewModelScope.launch {
+            val previouslyBlocked = db.blockedAppDao().getActiveBlockedAppsOnce().map { it.packageName }
+            db.blockedAppDao().clearAllBlockedApps()
+            if (previouslyBlocked.isNotEmpty() &&
+                uiState.value.settings.deviceOwnerConfirmed &&
+                _deviceOwnerEligibility.value.isDeviceOwner
+            ) {
+                DeviceOwnerController.setPackagesSuspended(appContext, previouslyBlocked, false)
+            }
+            _toastMessage.value = "All app blocks cleared. Switch ON only the apps you want blocked."
+        }
+    }
+
+    fun blockAllDefaultDistractions() {
+        viewModelScope.launch {
+            val defaults = FocusDatabase.defaultWatchlistApps()
+            defaults.forEach { defaultApp ->
+                val existing = db.blockedAppDao().getBlockedApp(defaultApp.packageName)
+                db.blockedAppDao().upsertBlockedApp(
+                    existing?.copy(isBlocked = true) ?: defaultApp.copy(isBlocked = true)
+                )
+            }
+            if (uiState.value.settings.deviceOwnerConfirmed && _deviceOwnerEligibility.value.isDeviceOwner) {
+                DeviceOwnerController.setPackagesSuspended(appContext, defaults.map { it.packageName }, true)
+            }
+            _toastMessage.value = "All major social media & short-video apps are now blocked."
         }
     }
 
@@ -628,7 +734,7 @@ class MainViewModel(
     fun testTtsVoice(language: CoachLanguage) {
         val sample = when (language) {
             CoachLanguage.BENGALI -> "মনোযোগ দাও। আগে তোমার বাধ্যতামূলক কাজ শেষ করো, তারপর বিনোদন।"
-            CoachLanguage.ENGLISH -> "Focus Commander active. Finish your mandatory responsibility first, entertainment later."
+            CoachLanguage.ENGLISH -> "Focus Master active. Finish your mandatory responsibility first, entertainment later."
             CoachLanguage.BILINGUAL -> "মনোযোগ দাও। Responsibility first, entertainment later."
         }
         val testSettings = uiState.value.settings.copy(ttsEnabled = true, ttsLanguage = language)
@@ -660,7 +766,7 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
             val log = DailyLogEntity(
-                dateKey = todayKey,
+                dateKey = DateKeys.today(),
                 completedToday = completedToday.trim(),
                 failedToComplete = failedToComplete.trim(),
                 socialMediaWastedMinutes = socialMinutes.coerceAtLeast(0),
@@ -691,13 +797,45 @@ class MainViewModel(
         }
         viewModelScope.launch {
             db.dailyLogAndScheduleDao().insertScheduleBlock(block)
-            _toastMessage.value = "Schedule block saved."
+            val allBlocks = db.dailyLogAndScheduleDao().getScheduleBlocksOnce()
+            RoutineAlarmScheduler.rescheduleAll(appContext, allBlocks)
+            _toastMessage.value = if (block.alarmEnabled) {
+                "Routine saved & alarm scheduled for %02d:%02d.".format(block.startHour, block.startMinute)
+            } else {
+                "Routine block saved."
+            }
         }
         return true
     }
 
+    fun toggleRoutineBlockCompletedToday(block: ScheduleBlockEntity) {
+        viewModelScope.launch {
+            val today = DateKeys.today()
+            val nextDate = if (block.completedDateKey == today) "" else today
+            db.dailyLogAndScheduleDao().updateScheduleBlock(block.copy(completedDateKey = nextDate))
+        }
+    }
+
+    fun testRoutineVoiceAlarm(block: ScheduleBlockEntity) {
+        val settings = uiState.value.settings
+        val callout = OfflineHeadmasterBank.routineAlarmCallout(
+            title = block.title,
+            description = block.description,
+            hour = block.startHour,
+            minute = block.startMinute,
+            language = settings.ttsLanguage
+        )
+        val spoke = ttsManager.speak(callout, settings.copy(ttsEnabled = true), forceBypassCooldown = true)
+        _toastMessage.value = if (spoke) {
+            "Speaking routine prompt for '${block.title}'..."
+        } else {
+            callout
+        }
+    }
+
     fun deleteScheduleBlock(id: Long) {
         viewModelScope.launch {
+            RoutineAlarmScheduler.cancelBlockAlarm(appContext, id)
             db.dailyLogAndScheduleDao().deleteScheduleBlock(id)
         }
     }
@@ -746,7 +884,7 @@ class MainViewModel(
             _syncMessage.value = "Backing up tasks & logs..."
             cloudSync.backupLocalDataToCloud(db).fold(
                 onSuccess = { count ->
-                    uiState.value.dailyLogs.firstOrNull { it.dateKey == todayKey }?.let {
+                    uiState.value.dailyLogs.firstOrNull { it.dateKey == DateKeys.today() }?.let {
                         cloudSync.backupDailyLogToCloud(it)
                     }
                     settingsStore.update { it.copy(lastCloudSyncAtMillis = System.currentTimeMillis()) }

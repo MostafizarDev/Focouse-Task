@@ -87,6 +87,11 @@
         </receiver>
 
         <receiver
+            android:name=".reminders.RoutineAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name=".blocker.FocusDeviceAdminReceiver"
             android:description="@string/device_admin_description"
             android:exported="true"

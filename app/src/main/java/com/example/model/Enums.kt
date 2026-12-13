@@ -1,9 +1,23 @@
 package com.example.model
 
 enum class DisciplineMode(val title: String, val subtitle: String) {
-    NORMAL("Normal Mode", "Standard blocking during restricted hours and scheduled reminders"),
-    STRICT("Strict Mode", "Default discipline: mandatory tasks, proof-gated unlocks, and frequent interventions"),
-    DEEP_FOCUS("Deep Focus Mode", "Maximum lock during focus sessions; only essential phone/system apps allowed")
+    NORMAL("Normal Mode", "Blocks only your selected distracting apps during Focus Timer & reminders"),
+    STRICT("Mid Mode (Strict)", "Default discipline: blocks selected distracting apps, requires proof & focus unlocks"),
+    DEEP_FOCUS("Hard Mode (Deep Focus)", "Maximum lock on selected distracting apps (no reward unlocks); work/bank apps stay safe")
+}
+
+enum class UiLanguage(val label: String, val shortLabel: String) {
+    ENGLISH("English", "EN"),
+    BANGLA("বাংলা (Bangla)", "বাংলা"),
+    BANGLISH("Banglish", "Banglish")
+}
+
+enum class AppThemeStyle(val label: String, val accentHex: Long, val bgHex: Long, val isDark: Boolean) {
+    MIDNIGHT_COMMANDER("Midnight Commander", 0xFF14B8A6, 0xFF0D1B2A, true),
+    OCEAN_SLATE("Ocean Slate", 0xFF38BDF8, 0xFF0F172A, true),
+    FOREST_NIGHT("Forest Obsidian", 0xFF22C55E, 0xFF0B1914, true),
+    NATURAL_DAYLIGHT("Natural Mist", 0xFF0C7A61, 0xFFF3F6F4, false),
+    WARM_SUNRISE("Warm Sunrise", 0xFFD97706, 0xFFFFFBF5, false)
 }
 
 enum class CoachLanguage(val label: String, val bcp47Tag: String) {
