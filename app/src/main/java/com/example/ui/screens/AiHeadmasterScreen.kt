@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,9 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserSettings
 import com.example.model.CoachLanguage
+import com.example.ui.components.FixedScreenHeader
+import com.example.ui.components.FixedSegmentedTabBar
+import com.example.ui.components.PinnedBottomActionDock
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.CoachMessage
@@ -88,75 +89,129 @@ fun AiHeadmasterScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(strings.hubCoach, style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        text = if (state.settings.offlineCoachOnly) {
-                            "Offline Headmaster Engine • ${state.settings.coachLanguage.label}"
-                        } else {
-                            "Gemini (${state.settings.primaryGeminiModel}) + Offline Fallback • ${state.settings.coachLanguage.label}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                }
-                IconButton(
-                    onClick = onStopSpeaking,
-                    modifier = Modifier.testTag("stop_tts_button")
+    val selectedLangIdx = CoachLanguage.entries.indexOf(state.settings.coachLanguage).coerceAtLeast(0)
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Fixed Top Header + Segmented Language Selector (prevents clipping on narrow screens)
+        FixedScreenHeader(
+            title = strings.hubCoach,
+            leadingIcon = Icons.Default.Psychology,
+            titleBlockBox = true,
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Default.StopCircle, contentDescription = "Stop voice speech", tint = palette.amberWarning)
-                }
-            }
-
-            // Language & Offline Coach Controls
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoachLanguage.entries.forEach { lang ->
                     FilterChip(
-                        selected = state.settings.coachLanguage == lang,
-                        onClick = {
-                            onUpdateSettings { it.copy(coachLanguage = lang, ttsLanguage = lang) }
-                        },
-                        label = {
-                            Text(
-                                when (lang) {
-                                    CoachLanguage.BENGALI -> "বাংলা (Default)"
-                                    CoachLanguage.ENGLISH -> "English"
-                                    CoachLanguage.BILINGUAL -> "Bilingual"
-                                }
-                            )
-                        }
+                        selected = state.settings.offlineCoachOnly,
+                        onClick = { onUpdateSettings { it.copy(offlineCoachOnly = !it.offlineCoachOnly) } },
+                        label = { Text(strings.coachOfflineLabel, maxLines = 1) }
                     )
+                    IconButton(
+                        onClick = onStopSpeaking,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("stop_tts_button")
+                    ) {
+                        Icon(Icons.Default.StopCircle, contentDescription = "Stop voice speech", tint = palette.amberWarning)
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Offline", style = MaterialTheme.typography.labelMedium)
-                    Switch(
-                        checked = state.settings.offlineCoachOnly,
-                        onCheckedChange = { offline -> onUpdateSettings { it.copy(offlineCoachOnly = offline) } }
-                    )
-                }
+            },
+            bottomContent = {
+                FixedSegmentedTabBar(
+                    tabs = listOf("বাংলা", "English", "Banglish"),
+                    selectedIndex = selectedLangIdx,
+                    onSelect = { idx ->
+                        val chosen = CoachLanguage.entries[idx]
+                        onUpdateSettings { it.copy(coachLanguage = chosen, ttsLanguage = chosen) }
+                    }
+                )
+            }
+        )
+
+        // Conversation Feed
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+            items(messages, key = { it.id }) { msg ->
+                HeadmasterMessageBubble(
+                    message = msg,
+                    speakLabel = strings.coachSpeakBtn,
+                    onSpeak = { onSpeakText(msg.text) }
+                )
             }
 
-            // Quick Directives
+            when (coachUiState) {
+                is CoachUiState.Loading -> {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = palette.card),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, palette.tealPrimary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.tealPrimary)
+                                Text("...", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                is CoachUiState.Streaming -> {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = palette.card),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, palette.tealPrimary.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(strings.hubCoach, style = MaterialTheme.typography.labelSmall, color = palette.tealPrimary)
+                                Text(coachUiState.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                is CoachUiState.Error -> {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = palette.crimsonContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, palette.crimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.WarningAmber, contentDescription = null, tint = palette.crimsonError, modifier = Modifier.size(18.dp))
+                                Text(coachUiState.message, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                            }
+                        }
+                    }
+                }
+                else -> Unit
+            }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+
+        // Fixed Bottom Composer Dock
+        PinnedBottomActionDock {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -169,145 +224,46 @@ fun AiHeadmasterScreen(
                         label = { Text(chipLabel) }
                     )
                 }
-            }
-
-            // TTS Availability Banner if Bengali voice absent
-            if (!state.ttsStatus.bengaliVoiceAvailable && state.settings.ttsLanguage != CoachLanguage.ENGLISH) {
-                Text(
-                    text = state.ttsStatus.statusDetail,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.amberWarning,
-                    modifier = Modifier.padding(vertical = 4.dp)
+                FilterChip(
+                    selected = speakRepliesAutomatically,
+                    onClick = { speakRepliesAutomatically = !speakRepliesAutomatically },
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(if (speakRepliesAutomatically) strings.coachVoiceLabel else strings.coachMutedLabel) }
                 )
             }
-
-            // Conversation Feed
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
-                    HeadmasterMessageBubble(
-                        message = msg,
-                        onSpeak = { onSpeakText(msg.text) }
-                    )
-                }
-
-                when (coachUiState) {
-                    is CoachUiState.Loading -> {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = palette.card),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, palette.tealPrimary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.tealPrimary)
-                                    Text("Headmaster is reviewing your focus & task queue...", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = { Text(strings.coachPlaceholder) },
+                    maxLines = 3,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("ai_prompt_input")
+                )
+                IconButton(
+                    onClick = {
+                        val prompt = inputText.trim()
+                        if (prompt.isNotEmpty()) {
+                            onSendMessage(prompt, speakRepliesAutomatically)
+                            inputText = ""
                         }
-                    }
-                    is CoachUiState.Streaming -> {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = palette.card),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, palette.tealPrimary.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("HEADMASTER (LIVE)", style = MaterialTheme.typography.labelSmall, color = palette.tealPrimary)
-                                    Text(coachUiState.text, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                    }
-                    is CoachUiState.Error -> {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = palette.crimsonContainer),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, palette.crimsonError.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(Icons.Default.WarningAmber, contentDescription = null, tint = palette.crimsonError, modifier = Modifier.size(18.dp))
-                                    Text(coachUiState.message, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
-                                }
-                            }
-                        }
-                    }
-                    else -> Unit
-                }
-            }
-
-            // Composer Bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(palette.canvas)
-                    .padding(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("ai_send_button")
                 ) {
-                    Text(
-                        text = "Note: AI Coach cannot unlock entertainment or alter proof rules.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = speakRepliesAutomatically,
-                        onClick = { speakRepliesAutomatically = !speakRepliesAutomatically },
-                        label = { Text(if (speakRepliesAutomatically) "Auto-Voice On" else "Auto-Voice Off") }
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = { Text("Ask Headmaster in বাংলা or English...") },
-                        maxLines = 3,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_prompt_input")
-                    )
-                    IconButton(
-                        onClick = {
-                            val prompt = inputText.trim()
-                            if (prompt.isNotEmpty()) {
-                                onSendMessage(prompt, speakRepliesAutomatically)
-                                inputText = ""
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("ai_send_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt to AI Headmaster", tint = palette.tealPrimary)
-                    }
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt to AI Headmaster", tint = palette.tealPrimary)
                 }
             }
         }
@@ -317,6 +273,7 @@ fun AiHeadmasterScreen(
 @Composable
 private fun HeadmasterMessageBubble(
     message: CoachMessage,
+    speakLabel: String,
     onSpeak: () -> Unit
 ) {
     val palette = LocalFocusPalette.current
@@ -344,8 +301,8 @@ private fun HeadmasterMessageBubble(
                     Text(
                         text = when {
                             message.isUser -> "YOU"
-                            message.isOfflineFallback -> "HEADMASTER (OFFLINE)"
-                            else -> "AI HEADMASTER"
+                            message.isOfflineFallback -> "COACH (OFFLINE)"
+                            else -> "AI COACH"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -357,9 +314,9 @@ private fun HeadmasterMessageBubble(
                         onClick = onSpeak,
                         modifier = Modifier.testTag("speak_msg_${message.id}")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speak message", modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = speakLabel, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text("Speak")
+                        Text(speakLabel)
                     }
                 }
             }

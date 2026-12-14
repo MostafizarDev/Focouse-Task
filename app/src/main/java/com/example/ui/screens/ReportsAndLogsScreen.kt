@@ -26,10 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,12 +64,18 @@ import com.example.data.local.ScheduleBlockEntity
 import com.example.domain.DateKeys
 import com.example.model.TaskCategory
 import com.example.model.TaskStatus
+import com.example.reports.ScoreCardGenerator
 import com.example.ui.components.CommandPrimaryButton
 import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.FixedScreenHeader
+import com.example.ui.components.FixedSegmentedTabBar
+import com.example.ui.components.InstalledAppIconBadge
+import com.example.ui.components.PinnedBottomActionDock
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.MainUiState
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReportsAndLogsScreen(
@@ -85,42 +95,33 @@ fun ReportsAndLogsScreen(
         activeTab = initialTab
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FixedScreenHeader(
+            title = strings.reportsTitle,
+            leadingIcon = Icons.Default.BarChart,
+            titleBlockBox = true,
+            bottomContent = {
+                FixedSegmentedTabBar(
+                    tabs = listOf(strings.tabAnalytics, strings.tabDailyLog, strings.tabRoutine),
+                    icons = listOf(Icons.Default.BarChart, Icons.Default.Edit, Icons.Default.Add),
+                    selectedIndex = activeTab,
+                    onSelect = { activeTab = it },
+                    testTags = listOf("reports_tab_analytics", "reports_tab_daily_log", "reports_tab_schedule")
+                )
+            }
+        )
+
         Column(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 720.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(6.dp))
-            Text(strings.reportsTitle, style = MaterialTheme.typography.headlineLarge)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    label = { Text(strings.tabAnalytics) },
-                    modifier = Modifier.testTag("reports_tab_analytics")
-                )
-                FilterChip(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    label = { Text(strings.tabDailyLog) },
-                    modifier = Modifier.testTag("reports_tab_daily_log")
-                )
-                FilterChip(
-                    selected = activeTab == 2,
-                    onClick = { activeTab = 2 },
-                    label = { Text(strings.tabRoutine) },
-                    modifier = Modifier.testTag("reports_tab_schedule")
-                )
-            }
-
             when (activeTab) {
                 0 -> AnalyticsSubView(state = state, onRefreshUsage = onRefreshUsage)
                 1 -> DailyLogSubView(state = state, onSaveDailyLog = onSaveDailyLog)
@@ -142,7 +143,10 @@ private fun AnalyticsSubView(
     state: MainUiState,
     onRefreshUsage: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var periodDays by remember { mutableIntStateOf(7) }
     val dayKeys = remember(periodDays) { DateKeys.lastNDays(periodDays) }
 
@@ -181,7 +185,7 @@ private fun AnalyticsSubView(
             }
         }
 
-        // Transparent Focus Score Breakdown
+        // Transparent Focus Score Breakdown + Share Score Card
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.card),
@@ -195,7 +199,7 @@ private fun AnalyticsSubView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Focus Score Breakdown", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.scoreBreakdownTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = "${score.totalScore} / 100",
                             style = MaterialTheme.typography.headlineMedium,
@@ -203,10 +207,23 @@ private fun AnalyticsSubView(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    ScoreRow("Tasks Completed (max 45)", score.taskCompletionPoints, 45, palette.tealPrimary)
-                    ScoreRow("Focus Time (max 35)", score.focusTimePoints, 35, palette.blueSecondary)
-                    ScoreRow("Discipline & Daily Log (max 20)", score.disciplinePoints, 20, palette.emeraldSuccess)
+                    ScoreRow("${strings.doneLabel} (max 45)", score.taskCompletionPoints, 45, palette.tealPrimary)
+                    ScoreRow("${strings.focusToday} (max 35)", score.focusTimePoints, 35, palette.blueSecondary)
+                    ScoreRow("Discipline (max 20)", score.disciplinePoints, 20, palette.emeraldSuccess)
                     Text(score.explanation, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    CommandTonalButton(
+                        text = strings.shareScoreCardBtn,
+                        icon = Icons.Default.Share,
+                        accent = palette.tealPrimary,
+                        onClick = {
+                            scope.launch {
+                                ScoreCardGenerator.generateAndShareScoreCard(context, state, strings)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("share_score_card_btn")
+                    )
                 }
             }
         }
@@ -303,9 +320,9 @@ private fun AnalyticsSubView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Today's Phone App Usage", style = MaterialTheme.typography.titleMedium)
+                            Text(strings.phoneAppUsageTitle, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Shows how long each app was used today (banking apps excluded)",
+                                text = strings.phoneAppUsageSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary
                             )
@@ -317,7 +334,7 @@ private fun AnalyticsSubView(
 
                     if (state.todayUsage.isEmpty()) {
                         Text(
-                            text = "No app usage recorded yet today (or Usage Access is not granted).",
+                            text = strings.phoneAppUsageEmpty,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
@@ -331,15 +348,28 @@ private fun AnalyticsSubView(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = app.appLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        InstalledAppIconBadge(
+                                            packageName = app.packageName,
+                                            contentDescription = app.appLabel,
+                                            fallbackIcon = Icons.Default.Apps,
+                                            accent = barColor,
+                                            sizeDp = 30
+                                        )
+                                        Text(
+                                            text = app.appLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         StatusPill(
-                                            text = if (app.isSocialOrEntertainment) "WASTED" else "OTHER",
+                                            text = if (app.isSocialOrEntertainment) "SOCIAL" else "APP",
                                             accent = barColor
                                         )
                                         Text(
@@ -431,120 +461,128 @@ private fun DailyLogSubView(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.card),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.outline, RoundedCornerShape(16.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Mandatory Nightly 5-Question Accountability", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
-                        value = completed,
-                        onValueChange = { completed = it },
-                        label = { Text("1. What did I complete today?") },
-                        trailingIcon = {
-                            IconButton(onClick = { launchVoiceFor(0) }) {
-                                Icon(Icons.Default.Mic, contentDescription = "Dictate completed work")
-                            }
-                        },
-                        minLines = 2,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("log_completed_input")
-                    )
-                    OutlinedTextField(
-                        value = failed,
-                        onValueChange = { failed = it },
-                        label = { Text("2. What did I fail to complete & why?") },
-                        trailingIcon = {
-                            IconButton(onClick = { launchVoiceFor(1) }) {
-                                Icon(Icons.Default.Mic, contentDescription = "Dictate failed items")
-                            }
-                        },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = socialMin,
-                            onValueChange = { socialMin = it.filter(Char::isDigit).take(4) },
-                            label = { Text("3. Social wasted (m)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = focusedMin,
-                            onValueChange = { focusedMin = it.filter(Char::isDigit).take(4) },
-                            label = { Text("4. Focused work (m)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = improve,
-                        onValueChange = { improve = it },
-                        label = { Text("5. What will I improve tomorrow?") },
-                        trailingIcon = {
-                            IconButton(onClick = { launchVoiceFor(2) }) {
-                                Icon(Icons.Default.Mic, contentDescription = "Dictate tomorrow improvement")
-                            }
-                        },
-                        minLines = 2,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("log_improve_input")
-                    )
-                    CommandPrimaryButton(
-                        text = "Save Daily Progress Log",
-                        onClick = {
-                            onSaveDailyLog(
-                                completed,
-                                failed,
-                                socialMin.toIntOrNull() ?: 0,
-                                focusedMin.toIntOrNull() ?: 0,
-                                improve
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("save_daily_log_btn")
-                    )
-                }
-            }
-        }
-
-        if (state.dailyLogs.isNotEmpty()) {
-            item { Text("Past Accountability Logs", style = MaterialTheme.typography.titleMedium) }
-            items(state.dailyLogs, key = { it.dateKey }) { log ->
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = palette.card),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, palette.outline, RoundedCornerShape(14.dp))
+                        .border(1.dp, palette.outline, RoundedCornerShape(16.dp))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(log.dateKey, style = MaterialTheme.typography.titleSmall, color = palette.tealPrimary)
-                            Text("Score: ${log.focusScoreSnapshot}/100", style = MaterialTheme.typography.labelMedium, color = palette.blueSecondary)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Mandatory Nightly 5-Question Accountability", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = completed,
+                            onValueChange = { completed = it },
+                            label = { Text("1. What did I complete today?") },
+                            trailingIcon = {
+                                IconButton(onClick = { launchVoiceFor(0) }) {
+                                    Icon(Icons.Default.Mic, contentDescription = "Dictate completed work")
+                                }
+                            },
+                            minLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("log_completed_input")
+                        )
+                        OutlinedTextField(
+                            value = failed,
+                            onValueChange = { failed = it },
+                            label = { Text("2. What did I fail to complete & why?") },
+                            trailingIcon = {
+                                IconButton(onClick = { launchVoiceFor(1) }) {
+                                    Icon(Icons.Default.Mic, contentDescription = "Dictate failed items")
+                                }
+                            },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = socialMin,
+                                onValueChange = { socialMin = it.filter(Char::isDigit).take(4) },
+                                label = { Text("3. Social wasted (m)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = focusedMin,
+                                onValueChange = { focusedMin = it.filter(Char::isDigit).take(4) },
+                                label = { Text("4. Focused work (m)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
-                        if (log.completedToday.isNotBlank()) Text("Done: ${log.completedToday}", style = MaterialTheme.typography.bodySmall)
-                        if (log.improveTomorrow.isNotBlank()) Text("Next: ${log.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = palette.amberWarning)
-                        Text(
-                            text = "Focused ${log.focusedWorkMinutes}m • Social ${log.socialMediaWastedMinutes}m",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary
+                        OutlinedTextField(
+                            value = improve,
+                            onValueChange = { improve = it },
+                            label = { Text("5. What will I improve tomorrow?") },
+                            trailingIcon = {
+                                IconButton(onClick = { launchVoiceFor(2) }) {
+                                    Icon(Icons.Default.Mic, contentDescription = "Dictate tomorrow improvement")
+                                }
+                            },
+                            minLines = 2,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("log_improve_input")
                         )
                     }
                 }
             }
+
+            if (state.dailyLogs.isNotEmpty()) {
+                item { Text("Past Accountability Logs", style = MaterialTheme.typography.titleMedium) }
+                items(state.dailyLogs, key = { it.dateKey }) { log ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = palette.card),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, palette.outline, RoundedCornerShape(14.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(log.dateKey, style = MaterialTheme.typography.titleSmall, color = palette.tealPrimary)
+                                Text("Score: ${log.focusScoreSnapshot}/100", style = MaterialTheme.typography.labelMedium, color = palette.blueSecondary)
+                            }
+                            if (log.completedToday.isNotBlank()) Text("Done: ${log.completedToday}", style = MaterialTheme.typography.bodySmall)
+                            if (log.improveTomorrow.isNotBlank()) Text("Next: ${log.improveTomorrow}", style = MaterialTheme.typography.bodySmall, color = palette.amberWarning)
+                            Text(
+                                text = "Focused ${log.focusedWorkMinutes}m • Social ${log.socialMediaWastedMinutes}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(10.dp)) }
         }
-        item { Spacer(Modifier.height(20.dp)) }
+
+        val strings = LocalAppStrings.current
+        PinnedBottomActionDock {
+            CommandPrimaryButton(
+                text = strings.saveDailyLogBtn,
+                onClick = {
+                    onSaveDailyLog(
+                        completed,
+                        failed,
+                        socialMin.toIntOrNull() ?: 0,
+                        focusedMin.toIntOrNull() ?: 0,
+                        improve
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("save_daily_log_btn")
+            )
+        }
     }
 }

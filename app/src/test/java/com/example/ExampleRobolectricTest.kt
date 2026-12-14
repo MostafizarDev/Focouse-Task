@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.blocker.EnforcementHealthEvaluator
 import com.example.blocker.PermissionSnapshot
 import com.example.blocker.UsageStatsHelper
+import com.example.coach.HeadmasterTtsManager
 import com.example.coach.OfflineHeadmasterBank
+import com.example.focus.FocusAmbientSoundPlayer
 import com.example.data.local.FocusDatabase
 import com.example.data.local.FocusSessionEntity
 import com.example.data.local.ProofRecordEntity
@@ -421,5 +423,37 @@ class ExampleRobolectricTest {
 
         val reloaded = db.taskDao().getTaskById(taskId)!!
         assertEquals(TaskStatus.COMPLETED.name, reloaded.status)
+    }
+
+    @Test
+    fun `bangla help is fully bangla, banglish blends english keywords with bangla, and tts sanitizes naturally`() {
+        val bn = stringsFor(UiLanguage.BANGLA)
+        val banglish = stringsFor(UiLanguage.BANGLISH)
+
+        assertTrue(bn.helpGuideSteps.size == 5)
+        assertTrue(bn.helpGuideSteps.all { step -> step.body.any { it in '\u0980'..'\u09FF' } })
+        assertTrue(bn.proofFocusSessionExplain.any { it in '\u0980'..'\u09FF' })
+
+        // Banglish mixes English main keywords with Bangla helping words
+        assertTrue(banglish.startFocus.contains("Focus") && banglish.startFocus.any { it in '\u0980'..'\u09FF' })
+        assertTrue(banglish.proofDialogTitle.contains("Proof") && banglish.proofDialogTitle.any { it in '\u0980'..'\u09FF' })
+        assertTrue(banglish.helpGuideSteps.all { step ->
+            step.body.any { it in '\u0980'..'\u09FF' } &&
+                step.body.any { it in 'A'..'Z' || it in 'a'..'z' }
+        })
+
+        // TTS speech sanitization expands shorthand & removes symbols
+        val bnSpeech = HeadmasterTtsManager.sanitizeForNaturalSpeech("• আজ 25m ফোকাস — স্কোর 85/100", preferBengali = true)
+        assertFalse(bnSpeech.contains("•"))
+        assertFalse(bnSpeech.contains("—"))
+        assertTrue(bnSpeech.contains("25 মিনিট"))
+        assertTrue(bnSpeech.contains("100 এর মধ্যে 85"))
+
+        val enSpeech = HeadmasterTtsManager.sanitizeForNaturalSpeech("• Focus 30m — Score 90/100", preferBengali = false)
+        assertTrue(enSpeech.contains("30 minutes"))
+        assertTrue(enSpeech.contains("90 out of 100"))
+
+        FocusAmbientSoundPlayer.stop()
+        assertFalse(FocusAmbientSoundPlayer.isPlaying.value)
     }
 }

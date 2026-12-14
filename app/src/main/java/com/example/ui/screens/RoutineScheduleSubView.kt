@@ -55,7 +55,9 @@ import com.example.model.TaskCategory
 import com.example.ui.components.CommandGlassCard
 import com.example.ui.components.CommandPrimaryButton
 import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.PinnedBottomActionDock
 import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
 import com.example.viewmodel.MainUiState
 
@@ -69,6 +71,7 @@ fun RoutineScheduleSubView(
     onCreateFallbackTask: (String, TaskCategory) -> Unit
 ) {
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var editingBlock by remember { mutableStateOf<ScheduleBlockEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
 
@@ -79,69 +82,54 @@ fun RoutineScheduleSubView(
     val progressRatio = if (totalCount == 0) 0f else (doneCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
     val progressPct = (progressRatio * 100).toInt()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Routine Progress Summary Card
-        item {
-            CommandGlassCard(
-                borderColor = if (doneCount == totalCount && totalCount > 0) palette.emeraldSuccess.copy(alpha = 0.6f) else palette.tealPrimary.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Routine Progress Summary Card
+            item {
+                CommandGlassCard(
+                    borderColor = if (doneCount == totalCount && totalCount > 0) palette.emeraldSuccess.copy(alpha = 0.6f) else palette.tealPrimary.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                        Text("Today's Routine Progress", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "$doneCount of $totalCount completed • $remainingCount remaining",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Alarm, contentDescription = null, tint = palette.tealPrimary)
+                            Column {
+                                Text(strings.tabRoutine, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "$doneCount/$totalCount • $remainingCount ${strings.pendingLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                        StatusPill(
+                            text = "$progressPct%",
+                            accent = if (progressPct == 100) palette.emeraldSuccess else palette.tealPrimary
                         )
                     }
-                    StatusPill(
-                        text = "$progressPct%",
-                        accent = if (progressPct == 100) palette.emeraldSuccess else palette.tealPrimary
+                    LinearProgressIndicator(
+                        progress = { progressRatio },
+                        color = if (progressPct == 100) palette.emeraldSuccess else palette.tealPrimary,
+                        trackColor = palette.outline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { progressRatio },
-                    color = if (progressPct == 100) palette.emeraldSuccess else palette.tealPrimary,
-                    trackColor = palette.outline,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                )
-                Text(
-                    text = "Blocks with Alarm ON automatically notify & speak your Bengali/English schedule prompt at start time.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary
-                )
             }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Committed Daily Routine", style = MaterialTheme.typography.titleMedium)
-                CommandPrimaryButton(
-                    text = "Add Block",
-                    icon = Icons.Default.Add,
-                    onClick = {
-                        editingBlock = null
-                        showEditor = true
-                    },
-                    modifier = Modifier.testTag("add_schedule_block_btn")
-                )
-            }
-        }
 
         items(state.scheduleBlocks, key = { it.id }) { block ->
             val isDoneToday = block.completedDateKey == todayKey
@@ -224,7 +212,7 @@ fun RoutineScheduleSubView(
                     .border(1.dp, palette.amberWarning.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Freelancing Unavailable Today? High-Value Alternatives", style = MaterialTheme.typography.titleMedium, color = palette.amberWarning)
+                    Text("High-Value Fallback Tasks", style = MaterialTheme.typography.titleMedium, color = palette.amberWarning)
                     ScheduleFallbackAdvisor.freelancingUnavailableAlternatives.forEach { (title, desc) ->
                         val cat = when (title) {
                             "Website Development", "Portfolio Development" -> TaskCategory.WEBSITE_DEVELOPMENT
@@ -241,7 +229,7 @@ fun RoutineScheduleSubView(
                                 Text(desc, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                             CommandTonalButton(
-                                text = "Add Task",
+                                text = strings.newTaskBtn,
                                 accent = palette.amberWarning,
                                 onClick = { onCreateFallbackTask(title, cat) }
                             )
@@ -250,7 +238,23 @@ fun RoutineScheduleSubView(
                 }
             }
         }
-        item { Spacer(Modifier.height(20.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
+        }
+
+        PinnedBottomActionDock {
+            CommandPrimaryButton(
+                text = strings.addRoutineBlockBtn,
+                icon = Icons.Default.Add,
+                onClick = {
+                    editingBlock = null
+                    showEditor = true
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("add_schedule_block_btn")
+            )
+        }
     }
 
     if (showEditor) {

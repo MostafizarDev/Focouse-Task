@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,11 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MenuBook
@@ -29,9 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.ui.components.CommandGlassCard
+import com.example.ui.components.CompactIconBadge
+import com.example.ui.components.FixedScreenHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
@@ -49,37 +51,32 @@ fun MoreHubScreen(
     val palette = LocalFocusPalette.current
     val strings = LocalAppStrings.current
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FixedScreenHeader(
+            title = strings.moreHubTitle,
+            leadingIcon = Icons.Default.Apps,
+            titleBlockBox = true,
+            trailing = {
+                StatusPill(text = "v${BuildConfig.VERSION_NAME}", accent = palette.tealPrimary)
+            }
+        )
         LazyColumn(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 720.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Spacer(Modifier.height(6.dp)) }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.moreHubTitle, style = MaterialTheme.typography.headlineLarge)
-                        Text(
-                            text = strings.moreHubSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                    StatusPill(text = "FOCUS MASTER", accent = palette.tealPrimary)
-                }
-            }
+            item { Spacer(Modifier.height(4.dp)) }
 
             item {
                 HubMenuCard(
                     title = strings.hubRewards,
-                    subtitle = "${state.availableEntertainmentMinutes}m earned today • ${state.proofRecords.size} proofs logged",
+                    badge = "${state.availableEntertainmentMinutes}m",
                     icon = Icons.Default.EmojiEvents,
                     accent = palette.amberWarning,
                     testTag = "hub_proof_rewards_card",
@@ -89,7 +86,7 @@ fun MoreHubScreen(
             item {
                 HubMenuCard(
                     title = strings.hubCoach,
-                    subtitle = "Coach: ${state.settings.coachLanguage.label} • Voice TTS & Gemini",
+                    badge = state.settings.coachLanguage.label,
                     icon = Icons.Default.Psychology,
                     accent = palette.tealPrimary,
                     testTag = "hub_ai_headmaster_card",
@@ -99,7 +96,7 @@ fun MoreHubScreen(
             item {
                 HubMenuCard(
                     title = strings.hubReports,
-                    subtitle = "Focus Score ${state.focusScore.totalScore}/100 • Daily Routine Alarms • App Usage",
+                    badge = "${state.focusScore.totalScore}/100",
                     icon = Icons.Default.BarChart,
                     accent = palette.blueSecondary,
                     testTag = "hub_reports_card",
@@ -109,7 +106,7 @@ fun MoreHubScreen(
             item {
                 HubMenuCard(
                     title = strings.hubSettings,
-                    subtitle = "${state.settings.appThemeStyle.label} • ${state.settings.uiLanguage.label} • Backup",
+                    badge = state.settings.uiLanguage.label,
                     icon = Icons.Default.Settings,
                     accent = palette.emeraldSuccess,
                     testTag = "hub_settings_card",
@@ -119,7 +116,7 @@ fun MoreHubScreen(
             item {
                 HubMenuCard(
                     title = strings.hubHelp,
-                    subtitle = "User manual • Version v${BuildConfig.VERSION_NAME} • Focus Master Studio",
+                    badge = "Guide",
                     icon = Icons.Default.MenuBook,
                     accent = palette.tealPrimary,
                     testTag = "hub_help_about_card",
@@ -134,13 +131,12 @@ fun MoreHubScreen(
 @Composable
 private fun HubMenuCard(
     title: String,
-    subtitle: String,
+    badge: String,
     icon: ImageVector,
     accent: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
-    val palette = LocalFocusPalette.current
     CommandGlassCard(
         borderColor = accent.copy(alpha = 0.28f),
         onClick = onClick,
@@ -153,11 +149,16 @@ private fun HubMenuCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-            }
+            CompactIconBadge(icon = icon, accent = accent, sizeDp = 44, iconSizeDp = 24)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            StatusPill(text = badge, accent = accent)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = accent)
         }
     }

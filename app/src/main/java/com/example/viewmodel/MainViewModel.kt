@@ -54,6 +54,7 @@ import com.example.model.TaskStatus
 import com.example.reminders.ReminderScheduler
 import com.example.reminders.RoutineAlarmScheduler
 import com.example.sync.CloudSyncRepository
+import com.example.ui.i18n.stringsFor
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -464,9 +465,25 @@ class MainViewModel(
                 }
                 is TaskCompletionCheck.MissingRequirements -> {
                     _pendingProofTask.value = task
-                    _toastMessage.value = check.missing.firstOrNull() ?: "Proof required before completion."
+                    val strings = stringsFor(uiState.value.settings.uiLanguage)
+                    val localizedMissing = localizeMissingProofReasons(check.missing, strings)
+                    _toastMessage.value = "${strings.proofSavedMissingPrefix} ${localizedMissing.joinToString(", ")}"
                 }
             }
+        }
+    }
+
+    private fun localizeMissingProofReasons(
+        raw: List<String>,
+        strings: com.example.ui.i18n.AppStrings
+    ): List<String> = raw.map { item ->
+        when {
+            item.contains("Photo", ignoreCase = true) -> strings.proofItemPhoto
+            item.contains("Screenshot", ignoreCase = true) -> strings.proofItemScreenshot
+            item.contains("Written", ignoreCase = true) -> strings.proofItemReport
+            item.contains("Focus Session", ignoreCase = true) -> strings.proofItemFocusSession
+            item.contains("Manual", ignoreCase = true) -> strings.proofItemManualConfirm
+            else -> item
         }
     }
 
@@ -513,18 +530,20 @@ class MainViewModel(
 
             val result = rewardEngine.submitProofAndAttemptCompletion(record, task)
             val completed = result.getOrDefault(false)
+            val strings = stringsFor(uiState.value.settings.uiLanguage)
             if (completed) {
                 val bonus = rewardEngine.evaluateAndGrantMandatoryDailyBonus(uiState.value.settings)
                 _pendingProofTask.value = null
                 _toastMessage.value = if (bonus > 0) {
-                    "Proof recorded & task completed! +${bonus}m bonus earned."
+                    "${strings.proofSuccessToast} (+${bonus}m)"
                 } else {
-                    "Proof recorded & task completed."
+                    strings.proofSuccessToast
                 }
             } else {
                 val check = rewardEngine.validateTaskCompletion(task)
-                val missing = (check as? TaskCompletionCheck.MissingRequirements)?.missing?.joinToString(", ")
-                _toastMessage.value = "Proof saved, still missing: ${missing ?: "required items"}"
+                val missingList = (check as? TaskCompletionCheck.MissingRequirements)?.missing.orEmpty()
+                val localized = localizeMissingProofReasons(missingList, strings)
+                _toastMessage.value = "${strings.proofSavedMissingPrefix} ${localized.joinToString(", ")}"
             }
         }
     }

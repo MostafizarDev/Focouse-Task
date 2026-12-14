@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import com.example.model.VoiceGenderPreference
 import com.example.ui.components.CommandGlassCard
 import com.example.ui.components.CommandPrimaryButton
 import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.FixedScreenHeader
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
 import com.example.ui.theme.paletteFor
@@ -84,23 +86,25 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) { onRefreshPermissions() }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FixedScreenHeader(
+            title = strings.settingsTitle,
+            subtitle = "${settings.uiLanguage.label} • ${settings.appThemeStyle.label} • ${settings.disciplineMode.title}",
+            leadingIcon = Icons.Default.Settings,
+            titleBlockBox = true
+        )
         LazyColumn(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 720.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { Spacer(Modifier.height(6.dp)) }
-            item {
-                Text(strings.settingsTitle, style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    text = "${settings.uiLanguage.label} • ${settings.appThemeStyle.label} • ${settings.disciplineMode.title}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            }
+            item { Spacer(Modifier.height(4.dp)) }
 
             // Theme & Language Selection
             item {
@@ -291,7 +295,7 @@ fun SettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CommandTonalButton(
-                            text = "Test বাংলা Voice",
+                            text = strings.settingsTestBanglaVoice,
                             accent = palette.tealPrimary,
                             onClick = { onTestTtsVoice(CoachLanguage.BENGALI) },
                             modifier = Modifier
@@ -299,14 +303,14 @@ fun SettingsScreen(
                                 .testTag("test_bengali_tts_btn")
                         )
                         CommandTonalButton(
-                            text = "Test English",
+                            text = strings.settingsTestEnglishVoice,
                             accent = palette.blueSecondary,
                             onClick = { onTestTtsVoice(CoachLanguage.ENGLISH) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                     CommandTonalButton(
-                        text = "Open Android TTS Voice Packs",
+                        text = strings.settingsVoicePacksBtn,
                         accent = palette.blueSecondary,
                         onClick = {
                             runCatching {
@@ -320,8 +324,8 @@ fun SettingsScreen(
 
             // Gemini AI Model Selection & Probe
             item {
-                SettingsCard(title = "Gemini AI Headmaster Model") {
-                    Text("Verified Primary Model", style = MaterialTheme.typography.labelLarge)
+                SettingsCard(title = "Gemini AI Model") {
+                    Text("Primary Model", style = MaterialTheme.typography.labelLarge)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         VerifiedGeminiModels.supported.forEach { model ->
                             FilterChip(
@@ -332,7 +336,7 @@ fun SettingsScreen(
                         }
                     }
                     CommandPrimaryButton(
-                        text = "Test Model (${settings.primaryGeminiModel})",
+                        text = "Test (${settings.primaryGeminiModel})",
                         onClick = { onTestGeminiModel(settings.primaryGeminiModel) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -348,20 +352,20 @@ fun SettingsScreen(
             item {
                 SettingsCard(title = strings.permissionsSection) {
                     val snap = state.enforcementHealth?.snapshot
-                    PermStatusLine("Usage Access", snap?.hasUsageAccess == true) {
+                    PermStatusLine(strings.permUsageAccess, snap?.hasUsageAccess == true) {
                         context.startActivity(EnforcementHealthEvaluator.usageAccessSettingsIntent(context))
                     }
-                    PermStatusLine("Display Over Other Apps", snap?.hasOverlayPermission == true) {
+                    PermStatusLine(strings.permOverlay, snap?.hasOverlayPermission == true) {
                         context.startActivity(EnforcementHealthEvaluator.overlaySettingsIntent(context))
                     }
-                    PermStatusLine("Notifications", snap?.hasNotificationPermission == true) {
+                    PermStatusLine(strings.permNotifications, snap?.hasNotificationPermission == true) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             context.startActivity(EnforcementHealthEvaluator.appDetailsSettingsIntent(context))
                         }
                     }
-                    PermStatusLine("Unrestricted Battery", snap?.isBatteryOptimizationExempt == true) {
+                    PermStatusLine(strings.permBattery, snap?.isBatteryOptimizationExempt == true) {
                         context.startActivity(EnforcementHealthEvaluator.batteryOptimizationSettingsIntent(context))
                     }
                 }
@@ -371,13 +375,13 @@ fun SettingsScreen(
             item {
                 SettingsCard(title = strings.cloudSyncSection) {
                     Text(
-                        text = if (syncUserEmail != null) "Signed in: $syncUserEmail" else "Local-first mode (Not signed in to Google)",
+                        text = syncUserEmail ?: "-",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (syncUserEmail != null) palette.emeraldSuccess else palette.textSecondary
                     )
                     if (syncUserEmail == null) {
                         CommandPrimaryButton(
-                            text = "Sign In with Google for Cloud Backup",
+                            text = strings.settingsGoogleSignInBtn,
                             onClick = onSignInGoogle,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -386,19 +390,19 @@ fun SettingsScreen(
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CommandPrimaryButton(
-                                text = "Backup Now",
+                                text = strings.settingsBackupNowBtn,
                                 onClick = onBackupToCloud,
                                 modifier = Modifier.weight(1f)
                             )
                             CommandTonalButton(
-                                text = "Restore Tasks",
+                                text = strings.settingsRestoreBtn,
                                 accent = palette.blueSecondary,
                                 onClick = onRestoreFromCloud,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         CommandTonalButton(
-                            text = "Sign Out",
+                            text = strings.settingsSignOutBtn,
                             accent = palette.crimsonError,
                             onClick = onSignOutGoogle,
                             modifier = Modifier.fillMaxWidth()
@@ -408,7 +412,7 @@ fun SettingsScreen(
                         Text(syncMessage, style = MaterialTheme.typography.bodySmall, color = palette.blueSecondary)
                     }
                     CommandTonalButton(
-                        text = "Export Local JSON Backup",
+                        text = strings.settingsExportJsonBtn,
                         accent = palette.blueSecondary,
                         onClick = {
                             scope.launch {
@@ -418,7 +422,7 @@ fun SettingsScreen(
                                     putExtra(Intent.EXTRA_SUBJECT, "FOCUS MASTER Backup")
                                     putExtra(Intent.EXTRA_TEXT, json)
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Export FOCUS MASTER JSON Backup"))
+                                context.startActivity(Intent.createChooser(sendIntent, strings.settingsExportJsonBtn))
                             }
                         },
                         modifier = Modifier
@@ -426,7 +430,7 @@ fun SettingsScreen(
                             .testTag("export_json_backup_btn")
                     )
                     Text(
-                        text = "Privacy guarantee: Proof photos & screenshots remain stored strictly on-device and are never uploaded to Firestore.",
+                        text = strings.settingsPrivacyNote,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary
                     )
@@ -452,6 +456,7 @@ private fun SettingsCard(
 @Composable
 private fun PermStatusLine(label: String, granted: Boolean, onOpen: () -> Unit) {
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -460,13 +465,13 @@ private fun PermStatusLine(label: String, granted: Boolean, onOpen: () -> Unit) 
         Column {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = if (granted) "Granted" else "Missing",
+                text = if (granted) strings.permGranted else strings.permMissing,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (granted) palette.emeraldSuccess else palette.crimsonError
             )
         }
         CommandTonalButton(
-            text = if (granted) "Inspect" else "Grant",
+            text = if (granted) strings.permInspect else strings.permGrant,
             accent = if (granted) palette.emeraldSuccess else palette.amberWarning,
             onClick = onOpen
         )

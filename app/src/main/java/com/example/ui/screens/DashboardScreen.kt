@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,11 +22,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
@@ -40,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +77,10 @@ import com.example.model.TaskStatus
 import com.example.ui.components.CommandGlassCard
 import com.example.ui.components.CommandPrimaryButton
 import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.CompactIconBadge
+import com.example.ui.components.FixedScreenHeader
+import com.example.ui.components.IconTagChip
+import com.example.ui.components.PinnedBottomActionDock
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
@@ -122,77 +133,66 @@ fun DashboardScreen(
     val completedTasks = state.tasks.count { it.status == TaskStatus.COMPLETED.name }
     val remainingTasks = totalTasks - completedTasks
     val completionPct = if (totalTasks == 0) 0 else ((completedTasks * 100f) / totalTasks).toInt()
-    val pendingMandatory = state.tasks.filter { it.isMandatory && it.status != TaskStatus.COMPLETED.name }
     val nextTask = state.tasks.firstOrNull { it.status != TaskStatus.COMPLETED.name }
     val latestAlert = state.notifications.firstOrNull { !it.dismissed }
-    val deadlineFormatter = remember { SimpleDateFormat("MMM dd, hh:mm a", Locale.US) }
+    val deadlineFormatter = remember { SimpleDateFormat("hh:mm a", Locale.US) }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item { Spacer(Modifier.height(6.dp)) }
+    val modeColor = when (state.settings.disciplineMode) {
+        DisciplineMode.STRICT -> palette.crimsonError
+        DisciplineMode.DEEP_FOCUS -> palette.amberWarning
+        DisciplineMode.NORMAL -> palette.tealPrimary
+    }
+    val modeShort = when (state.settings.disciplineMode) {
+        DisciplineMode.NORMAL -> "NORMAL"
+        DisciplineMode.STRICT -> "STRICT"
+        DisciplineMode.DEEP_FOCUS -> "HARD"
+    }
 
-            // Executive Header (clean spacing, never overlaps or wraps)
-            item {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FixedScreenHeader(
+            title = "FOCUS MASTER",
+            subtitle = dateStr,
+            leadingDrawableRes = R.drawable.ic_focus_master_icon_1797180881458,
+            titleBlockBox = true,
+            trailing = {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "FOCUS MASTER",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = dateStr,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
-                        )
-                    }
-                    val modeColor = when (state.settings.disciplineMode) {
-                        DisciplineMode.STRICT -> palette.crimsonError
-                        DisciplineMode.DEEP_FOCUS -> palette.amberWarning
-                        DisciplineMode.NORMAL -> palette.tealPrimary
-                    }
-                    val modeShort = when (state.settings.disciplineMode) {
-                        DisciplineMode.NORMAL -> "NORMAL"
-                        DisciplineMode.STRICT -> "MID"
-                        DisciplineMode.DEEP_FOCUS -> "HARD"
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    StatusPill(
+                        text = modeShort,
+                        accent = modeColor,
+                        icon = Icons.Default.Shield,
+                        modifier = Modifier.clickable { onOpenBlockerClick() }
+                    )
+                    IconButton(
+                        onClick = onOpenHelpClick,
+                        modifier = Modifier.testTag("dashboard_help_btn")
                     ) {
-                        StatusPill(
-                            text = modeShort,
-                            accent = modeColor,
-                            modifier = Modifier.clickable { onOpenBlockerClick() }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Help,
+                            contentDescription = strings.helpTitle,
+                            tint = palette.tealPrimary
                         )
-                        IconButton(
-                            onClick = onOpenHelpClick,
-                            modifier = Modifier.testTag("dashboard_help_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Help,
-                                contentDescription = strings.helpTitle,
-                                tint = palette.tealPrimary
-                            )
-                        }
                     }
                 }
             }
+        )
 
-            // Active Focus Live Pill if Timer is running
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+
+            // Active Focus Live Pill
             if (state.timer.isRunning || state.timer.isBreakPhase) {
                 item {
                     val rem = if (state.timer.isBreakPhase) state.timer.breakRemainingSeconds else state.timer.remainingSeconds
@@ -212,106 +212,134 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.Timer, contentDescription = null, tint = palette.tealPrimary)
-                                Column {
-                                    Text(
-                                        text = if (state.timer.isBreakPhase) "BREAK ACTIVE" else if (state.timer.isPaused) "FOCUS PAUSED" else "LIVE FOCUS SESSION",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.tealPrimary
-                                    )
-                                    Text(state.timer.taskTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                CompactIconBadge(
+                                    icon = Icons.Default.Timer,
+                                    accent = palette.tealPrimary,
+                                    sizeDp = 38,
+                                    iconSizeDp = 20
+                                )
+                                Text(
+                                    text = state.timer.taskTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(clock, style = MaterialTheme.typography.headlineMedium, color = palette.tealPrimary, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
-            // Enforcement Health Status Banner
-            item {
-                val health = state.enforcementHealth
-                val healthState = health?.state ?: EnforcementHealthState.PROTECTION_DISABLED
-                val (bg, fg) = when (healthState) {
-                    EnforcementHealthState.PROTECTION_ACTIVE -> palette.emeraldContainer to palette.emeraldSuccess
-                    EnforcementHealthState.PROTECTION_DEGRADED -> palette.amberContainer to palette.amberWarning
-                    EnforcementHealthState.PROTECTION_DISABLED -> palette.crimsonContainer to palette.crimsonError
-                }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = bg),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, fg.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
-                        .clickable { onOpenBlockerClick() }
-                        .testTag("dashboard_health_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (healthState == EnforcementHealthState.PROTECTION_ACTIVE) Icons.Default.VerifiedUser else Icons.Default.WarningAmber,
-                            contentDescription = "Enforcement health",
-                            tint = fg
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(healthState.badgeText, style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = FontWeight.Bold)
                             Text(
-                                text = health?.issues?.firstOrNull() ?: health?.summary ?: "Tap to inspect blocker permissions.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textPrimary
+                                text = clock,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                color = palette.tealPrimary,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
 
-            // Hero Command Card (Midnight Commander / Selected Theme style)
+            // Sleek Single-Row Enforcement Shield Bar
+            item {
+                val healthState = state.enforcementHealth?.state ?: EnforcementHealthState.PROTECTION_DISABLED
+                val (bg, fg) = when (healthState) {
+                    EnforcementHealthState.PROTECTION_ACTIVE -> palette.emeraldContainer to palette.emeraldSuccess
+                    EnforcementHealthState.PROTECTION_DEGRADED -> palette.amberContainer to palette.amberWarning
+                    EnforcementHealthState.PROTECTION_DISABLED -> palette.crimsonContainer to palette.crimsonError
+                }
+                val shortLabel = when (healthState) {
+                    EnforcementHealthState.PROTECTION_ACTIVE -> "ACTIVE"
+                    EnforcementHealthState.PROTECTION_DEGRADED -> "DEGRADED"
+                    EnforcementHealthState.PROTECTION_DISABLED -> "OFF"
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = bg),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, fg.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        .clickable { onOpenBlockerClick() }
+                        .testTag("dashboard_health_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (healthState == EnforcementHealthState.PROTECTION_ACTIVE) Icons.Default.VerifiedUser else Icons.Default.WarningAmber,
+                                contentDescription = "Enforcement health",
+                                tint = fg,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = strings.appBlockerTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            StatusPill(text = shortLabel, accent = fg)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            // Visual Hero Progress Card
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = palette.card),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, palette.tealPrimary.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+                        .border(1.dp, palette.tealPrimary.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
                 ) {
                     Box {
                         Image(
                             painter = painterResource(id = R.drawable.img_natural_focus_banner_1797160570264),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            alpha = if (palette.isDark) 0.14f else 0.22f,
+                            alpha = if (palette.isDark) 0.14f else 0.2f,
                             modifier = Modifier.matchParentSize()
                         )
                         Column(
                             modifier = Modifier
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(palette.card.copy(alpha = 0.84f), palette.card.copy(alpha = 0.96f))
+                                        listOf(palette.card.copy(alpha = 0.85f), palette.card.copy(alpha = 0.96f))
                                     )
                                 )
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
+                                val animatedSweep by animateFloatAsState(
+                                    targetValue = (completionPct / 100f) * 360f,
+                                    animationSpec = tween(durationMillis = 550),
+                                    label = "dash_completion_sweep"
+                                )
+                                val animatedScoreBar by animateFloatAsState(
+                                    targetValue = (state.focusScore.totalScore / 100f).coerceIn(0f, 1f),
+                                    animationSpec = tween(durationMillis = 550),
+                                    label = "dash_score_bar"
+                                )
                                 Box(modifier = Modifier.size(86.dp), contentAlignment = Alignment.Center) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
                                         val stroke = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
-                                        drawArc(
-                                            color = palette.outline,
-                                            startAngle = 0f,
-                                            sweepAngle = 360f,
-                                            useCenter = false,
-                                            style = stroke
-                                        )
+                                        drawArc(palette.outline, 0f, 360f, false, style = stroke)
                                         drawArc(
                                             brush = Brush.sweepGradient(listOf(palette.tealPrimary, palette.blueSecondary, palette.tealPrimary)),
                                             startAngle = -90f,
-                                            sweepAngle = (completionPct / 100f) * 360f,
+                                            sweepAngle = animatedSweep,
                                             useCenter = false,
                                             style = stroke
                                         )
@@ -323,20 +351,33 @@ fun DashboardScreen(
                                         color = palette.textPrimary
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(strings.dailyExecution, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                    Text(
-                                        text = "$completedTasks/$totalTasks ${strings.doneLabel} • $remainingTasks ${strings.pendingLabel}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary
-                                    )
-                                    Text(
-                                        text = "Focus Score: ${state.focusScore.totalScore}/100",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = palette.tealPrimary
-                                    )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(strings.dailyExecution, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        IconTagChip(
+                                            icon = Icons.Default.Bolt,
+                                            label = "${state.focusScore.totalScore}/100",
+                                            accent = palette.tealPrimary
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        IconTagChip(
+                                            icon = Icons.Default.CheckCircle,
+                                            label = "$completedTasks ${strings.doneLabel}",
+                                            accent = palette.emeraldSuccess
+                                        )
+                                        IconTagChip(
+                                            icon = Icons.Default.HourglassTop,
+                                            label = "$remainingTasks ${strings.pendingLabel}",
+                                            accent = palette.amberWarning
+                                        )
+                                    }
                                     LinearProgressIndicator(
-                                        progress = { (state.focusScore.totalScore / 100f).coerceIn(0f, 1f) },
+                                        progress = { animatedScoreBar },
                                         color = palette.tealPrimary,
                                         trackColor = palette.outline,
                                         modifier = Modifier
@@ -346,68 +387,12 @@ fun DashboardScreen(
                                     )
                                 }
                             }
-
-                            if (activeScheduleBlock != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(palette.canvas.copy(alpha = 0.65f))
-                                        .border(1.dp, palette.outline, RoundedCornerShape(10.dp))
-                                        .clickable { onOpenReportsClick() }
-                                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                                ) {
-                                    Icon(Icons.Default.Schedule, contentDescription = null, tint = palette.blueSecondary, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = "Now: ${activeScheduleBlock.title} (%02d:%02d–%02d:%02d)".format(
-                                            activeScheduleBlock.startHour,
-                                            activeScheduleBlock.startMinute,
-                                            activeScheduleBlock.endHour,
-                                            activeScheduleBlock.endMinute
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textPrimary
-                                    )
-                                }
-                            }
-
-                            CommandPrimaryButton(
-                                text = if (state.timer.isRunning) strings.resumeFocus else strings.startFocus,
-                                icon = Icons.Default.PlayArrow,
-                                onClick = onStartFocusClick,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("start_focus_button")
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CommandTonalButton(
-                                    text = strings.tasksShort,
-                                    icon = Icons.Default.Checklist,
-                                    accent = palette.blueSecondary,
-                                    onClick = onOpenTasksClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CommandTonalButton(
-                                    text = strings.coachShort,
-                                    icon = Icons.Default.Psychology,
-                                    accent = palette.tealPrimary,
-                                    onClick = onOpenHeadmasterClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
                     }
                 }
             }
 
-            // Daily Good Morning & Motivation Briefing Card
+            // Icon-First Morning Motivation Card
             item {
                 MorningMotivationCard(
                     state = state,
@@ -416,7 +401,7 @@ fun DashboardScreen(
                 )
             }
 
-            // Unread Discipline Notification Alert (if any)
+            // Alert (only when present)
             if (latestAlert != null) {
                 item {
                     CommandGlassCard(
@@ -429,10 +414,14 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = palette.amberWarning)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(latestAlert.title, style = MaterialTheme.typography.labelLarge, color = palette.amberWarning)
-                                Text(latestAlert.message, style = MaterialTheme.typography.bodySmall)
-                            }
+                            Text(
+                                text = latestAlert.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.amberWarning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                             IconButton(onClick = { onDismissAlert(latestAlert.id) }) {
                                 Icon(Icons.Default.Close, contentDescription = "Dismiss alert")
                             }
@@ -441,7 +430,7 @@ fun DashboardScreen(
                 }
             }
 
-            // Daily Routine Progress & Alarms Card
+            // Routine Progress Bar Card
             item {
                 DailyRoutineProgressCard(
                     blocks = state.scheduleBlocks,
@@ -450,25 +439,23 @@ fun DashboardScreen(
                 )
             }
 
-            // 4-Metric Bento Grid
+            // 4-Metric Visual Icon Bento Grid (No Text Clutter)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MetricCard(
+                    IconMetricTile(
                         title = strings.focusToday,
                         value = "${state.todayFocusMinutes}m",
-                        subtitle = "Goal: ${state.settings.dailyFocusGoalMinutes}m",
                         accent = palette.tealPrimary,
                         icon = Icons.Default.Timer,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenReportsClick
                     )
-                    MetricCard(
+                    IconMetricTile(
                         title = strings.socialUsage,
                         value = "${state.todaySocialMinutes}m",
-                        subtitle = if (state.enforcementHealth?.snapshot?.hasUsageAccess == true) "Live UsageStats" else "Grant Usage Access",
                         accent = if (state.todaySocialMinutes > 30) palette.crimsonError else palette.blueSecondary,
                         icon = Icons.Default.Shield,
                         modifier = Modifier.weight(1f),
@@ -482,32 +469,27 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MetricCard(
+                    IconMetricTile(
                         title = strings.currentStreak,
                         value = "${state.streakDays}d",
-                        subtitle = "Discipline days",
                         accent = palette.emeraldSuccess,
                         icon = Icons.Default.LocalFireDepartment,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenReportsClick
                     )
-                    val entLabel = when (state.entertainmentUnlockState) {
-                        is EntertainmentUnlockState.Unlocked -> "${state.availableEntertainmentMinutes}m Ready"
-                        is EntertainmentUnlockState.Locked -> "Locked (${state.availableEntertainmentMinutes}m)"
-                    }
-                    MetricCard(
+                    val isUnlocked = state.entertainmentUnlockState is EntertainmentUnlockState.Unlocked
+                    IconMetricTile(
                         title = strings.entertainment,
-                        value = entLabel,
-                        subtitle = strings.hubRewards,
-                        accent = if (state.entertainmentUnlockState is EntertainmentUnlockState.Unlocked) palette.emeraldSuccess else palette.amberWarning,
-                        icon = Icons.Default.Bolt,
+                        value = "${state.availableEntertainmentMinutes}m",
+                        accent = if (isUnlocked) palette.emeraldSuccess else palette.amberWarning,
+                        icon = if (isUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenRewardsClick
                     )
                 }
             }
 
-            // Next Priority & Mandatory Queue
+            // Compact Next Priority Task Card
             item {
                 CommandGlassCard(
                     onClick = onOpenTasksClick,
@@ -516,47 +498,69 @@ fun DashboardScreen(
                         .fillMaxWidth()
                         .testTag("next_task_card")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.nextPriorityTask, style = MaterialTheme.typography.labelMedium, color = palette.tealPrimary)
-                        if (nextTask?.isMandatory == true) {
-                            StatusPill(text = strings.mandatoryBadge, accent = palette.crimsonError)
-                        }
-                    }
                     if (nextTask != null) {
-                        Text(nextTask.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Due: ${deadlineFormatter.format(Date(nextTask.deadlineMillis))} • Est ${nextTask.estimatedMinutes}m",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        if (pendingMandatory.size > 1) {
-                            Text(
-                                text = "+ ${pendingMandatory.size - 1} more mandatory task(s) blocking entertainment",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.amberWarning
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CompactIconBadge(
+                                icon = Icons.Default.Checklist,
+                                accent = if (nextTask.isMandatory) palette.crimsonError else palette.tealPrimary,
+                                sizeDp = 42,
+                                iconSizeDp = 22
                             )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = nextTask.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (nextTask.isMandatory) {
+                                        StatusPill(text = strings.mandatoryBadge, accent = palette.crimsonError)
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    IconTagChip(
+                                        icon = Icons.Default.Schedule,
+                                        label = deadlineFormatter.format(Date(nextTask.deadlineMillis)),
+                                        accent = palette.textSecondary
+                                    )
+                                    IconTagChip(
+                                        icon = Icons.Default.Timer,
+                                        label = "${nextTask.estimatedMinutes}m",
+                                        accent = palette.blueSecondary
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = palette.tealPrimary,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.clickable { onQuickStartTaskFocus(nextTask) }
+                            ) {
+                                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = strings.startTaskFocus,
+                                        tint = palette.onPrimaryAccent
+                                    )
+                                }
+                            }
                         }
-                        CommandTonalButton(
-                            text = strings.startTaskFocus,
-                            icon = Icons.Default.PlayArrow,
-                            accent = palette.tealPrimary,
-                            onClick = { onQuickStartTaskFocus(nextTask) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = palette.emeraldSuccess)
-                            Text(strings.allTasksDone, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CompactIconBadge(icon = Icons.Default.CheckCircle, accent = palette.emeraldSuccess)
+                            Text(strings.allTasksDone, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            // Quick Actions: AI Headmaster & Daily Progress Review / Schedule
+            // Sleek 2-Tile Icon Shortcuts
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -568,13 +572,10 @@ fun DashboardScreen(
                             .weight(1f)
                             .testTag("dashboard_ai_coach_card")
                     ) {
-                        Icon(Icons.Default.Psychology, contentDescription = null, tint = palette.tealPrimary)
-                        Text(strings.hubCoach, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "বাংলা ও English strict coaching",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CompactIconBadge(icon = Icons.Default.Psychology, accent = palette.tealPrimary, sizeDp = 38, iconSizeDp = 20)
+                            Text(strings.hubCoach, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     CommandGlassCard(
                         onClick = onOpenReportsClick,
@@ -582,27 +583,55 @@ fun DashboardScreen(
                             .weight(1f)
                             .testTag("dashboard_daily_review_card")
                     ) {
-                        Icon(Icons.Default.RateReview, contentDescription = null, tint = palette.blueSecondary)
-                        Text(strings.tabRoutine, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = "${state.scheduleBlocks.size} blocks • 5-pt review",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CompactIconBadge(icon = Icons.Default.RateReview, accent = palette.blueSecondary, sizeDp = 38, iconSizeDp = 20)
+                            Text(strings.tabRoutine, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
 
-            item { Spacer(Modifier.height(16.dp)) }
+            item { Spacer(Modifier.height(10.dp)) }
+        }
+
+        // Fixed Bottom Quick-Command Dock
+        PinnedBottomActionDock {
+            CommandPrimaryButton(
+                text = if (state.timer.isRunning) strings.resumeFocus else strings.startFocus,
+                icon = Icons.Default.PlayArrow,
+                onClick = onStartFocusClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("start_focus_button")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CommandTonalButton(
+                    text = strings.tasksShort,
+                    icon = Icons.Default.Checklist,
+                    accent = palette.blueSecondary,
+                    onClick = onOpenTasksClick,
+                    modifier = Modifier.weight(1f)
+                )
+                CommandTonalButton(
+                    text = strings.coachShort,
+                    icon = Icons.Default.Psychology,
+                    accent = palette.tealPrimary,
+                    onClick = onOpenHeadmasterClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun MetricCard(
+private fun IconMetricTile(
     title: String,
     value: String,
-    subtitle: String,
     accent: Color,
     icon: ImageVector,
     modifier: Modifier = Modifier,
@@ -614,11 +643,16 @@ private fun MetricCard(
         borderColor = accent.copy(alpha = 0.28f),
         modifier = modifier
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Text(title, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CompactIconBadge(icon = icon, accent = accent, sizeDp = 40, iconSizeDp = 22)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(value, style = MaterialTheme.typography.titleLarge, color = accent, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(title, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = accent, fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

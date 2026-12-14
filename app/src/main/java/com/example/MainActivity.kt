@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -276,26 +279,36 @@ private fun FocusCommanderAppRoot(
             },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(containerColor = palette.surface) {
-                        MainTab.entries.forEach { tab ->
-                            val label = tab.label(strings)
-                            NavigationBarItem(
-                                selected = currentTab == tab,
-                                onClick = {
-                                    currentTab = tab
-                                    if (tab != MainTab.MORE) moreDest = MoreDestination.HUB
-                                },
-                                icon = { Icon(tab.icon, contentDescription = label) },
-                                label = { Text(label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = palette.tealPrimary,
-                                    selectedTextColor = palette.tealPrimary,
-                                    unselectedIconColor = palette.textSecondary,
-                                    unselectedTextColor = palette.textSecondary,
-                                    indicatorColor = palette.tealContainer
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                    Column {
+                        HorizontalDivider(thickness = 1.dp, color = palette.outline)
+                        NavigationBar(containerColor = palette.surface, tonalElevation = 0.dp) {
+                            MainTab.entries.forEach { tab ->
+                                val label = tab.label(strings)
+                                NavigationBarItem(
+                                    selected = currentTab == tab,
+                                    onClick = {
+                                        currentTab = tab
+                                        if (tab != MainTab.MORE) moreDest = MoreDestination.HUB
+                                    },
+                                    icon = { Icon(tab.icon, contentDescription = label) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = palette.tealPrimary,
+                                        selectedTextColor = palette.tealPrimary,
+                                        unselectedIconColor = palette.textSecondary,
+                                        unselectedTextColor = palette.textSecondary,
+                                        indicatorColor = palette.tealContainer
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
                 }

@@ -56,15 +56,16 @@ class HeadmasterTtsManager private constructor(private val appContext: Context) 
             else -> Locale.US
         }
         engine.language = chosen
+        selectBestNaturalVoice(engine, chosen, VoiceGenderPreference.AUTO)
         _status.value = TtsStatus(
             ready = true,
             bengaliVoiceAvailable = bnSupported,
             englishVoiceAvailable = enSupported,
             activeLocaleTag = chosen.toLanguageTag(),
             statusDetail = if (bnSupported) {
-                "Bengali & English Headmaster voice ready."
+                "Natural Bengali & English voice ready."
             } else {
-                "Bengali TTS voice pack not installed on device; using English fallback until Bengali voice data is installed."
+                "Bengali voice pack not installed on device; using English until Bengali voice data is downloaded."
             }
         )
     }
@@ -113,7 +114,10 @@ class HeadmasterTtsManager private constructor(private val appContext: Context) 
             CoachLanguage.BILINGUAL -> {
                 val hasBengaliChars = text.any { it in '\u0980'..'\u09FF' }
                 if (hasBengaliChars && _status.value.bengaliVoiceAvailable) {
-                    Locale("bn", "BD")
+                    when {
+                        engine.isLanguageAvailable(Locale("bn", "BD")) >= TextToSpeech.LANG_AVAILABLE -> Locale("bn", "BD")
+                        else -> Locale("bn", "IN")
+                    }
                 } else {
                     Locale.US
                 }
@@ -121,29 +125,57 @@ class HeadmasterTtsManager private constructor(private val appContext: Context) 
         }
 
         engine.language = desiredLocale
-        applyVoiceGender(engine, desiredLocale, settings.ttsGenderPreference)
-        engine.setSpeechRate(settings.ttsSpeechRate.coerceIn(0.6f, 1.6f))
+        selectBestNaturalVoice(engine, desiredLocale, settings.ttsGenderPreference)
 
+        // Calibrated warmth and natural cadence so Bengali/English voices don't rush or sound synthetic
+        val paceMultiplier = if (desiredLocale.language == "bn") 0.92f else 0.97f
+        val calibratedRate = (settings.ttsSpeechRate * paceMultiplier).coerceIn(0.62f, 1.45f)
+        engine.setPitch(0.97f)
+        engine.setSpeechRate(calibratedRate)
+
+        val spokenText = sanitizeForNaturalSpeech(text, desiredLocale.language == "bn")
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, settings.ttsVolume.coerceIn(0f, 1f))
         }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "fc_${now}")
+        engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, params, "fc_${now}")
         return true
     }
 
-    private fun applyVoiceGender(
+    private fun selectBestNaturalVoice(
         engine: TextToSpeech,
         locale: Locale,
         gender: VoiceGenderPreference
     ) {
-        if (gender == VoiceGenderPreference.AUTO) return
         val voices = runCatching { engine.voices }.getOrNull() ?: return
         val matchingLocale = voices.filter { it.locale.language == locale.language }
-        val targetHint = if (gender == VoiceGenderPreference.FEMALE) "female" else "male"
-        val picked: Voice? = matchingLocale.firstOrNull { voice ->
-            voice.name.lowercase().contains(targetHint) ||
-                (gender == VoiceGenderPreference.FEMALE && voice.name.lowercase().contains("-f-")) ||
-                (gender == VoiceGenderPreference.MALE && voice.name.lowercase().contains("-m-"))
+        if (matchingLocale.isEmpty()) return
+
+        val picked: Voice? = matchingLocale.maxByOrNull { voice ->
+            var score = 0
+            val lower = voice.name.lowercase()
+            if (voice.locale.country.equals(locale.country, ignoreCase = true)) score += 30
+            when {
+                voice.quality >= Voice.QUALITY_VERY_HIGH -> score += 60
+                voice.quality >= Voice.QUALITY_HIGH -> score += 42
+                voice.quality >= Voice.QUALITY_NORMAL -> score += 18
+            }
+            if (!voice.isNetworkConnectionRequired) score += 20
+            if (lower.contains("local") || lower.contains("network").not()) score += 6
+            // Avoid legacy robotic synthesisers whenever Google neural voices are present
+            if (lower.contains("espeak") || lower.contains("pico") || lower.contains("svox")) score -= 80
+            // Prefer modern multi-speaker neural tags over legacy v1 voices
+            if (lower.contains("-x-") || lower.contains("neural") || lower.contains("wavenet")) score += 25
+
+            when (gender) {
+                VoiceGenderPreference.FEMALE -> {
+                    if (lower.contains("female") || lower.contains("-f-") || lower.contains("ban-l")) score += 45
+                }
+                VoiceGenderPreference.MALE -> {
+                    if (lower.contains("male") || lower.contains("-m-") || lower.contains("bab-")) score += 45
+                }
+                VoiceGenderPreference.AUTO -> Unit
+            }
+            score
         }
         if (picked != null) {
             runCatching { engine.voice = picked }
@@ -162,6 +194,41 @@ class HeadmasterTtsManager private constructor(private val appContext: Context) 
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: HeadmasterTtsManager(context.applicationContext).also { INSTANCE = it }
             }
+        }
+
+        /**
+         * Cleans UI formatting characters and expands shorthand units so TTS reads fluidly
+         * like a real human rather than reading symbols aloud.
+         */
+        fun sanitizeForNaturalSpeech(raw: String, preferBengali: Boolean): String {
+            var out = raw
+                .replace("•", ", ")
+                .replace("*", "")
+                .replace("#", "")
+                .replace("✓", "")
+                .replace("—", ", ")
+                .replace("|", ", ")
+                .replace("\n", ". ")
+
+            out = out.replace(Regex("(\\d+)\\s*/\\s*(\\d+)")) { match ->
+                val a = match.groupValues[1]
+                val b = match.groupValues[2]
+                if (preferBengali) "$b এর মধ্যে $a" else "$a out of $b"
+            }
+
+            out = out.replace(Regex("\\b(\\d+)m\\b")) { match ->
+                val mins = match.groupValues[1]
+                if (preferBengali) "$mins মিনিট" else "$mins minutes"
+            }
+
+            // Collapse repeated punctuation/spaces into crisp human pauses
+            out = out
+                .replace(Regex("\\s*,\\s*,+"), ", ")
+                .replace(Regex("\\.\\s*\\.+"), ".")
+                .replace(Regex("\\s{2,}"), " ")
+                .trim()
+
+            return out
         }
     }
 }

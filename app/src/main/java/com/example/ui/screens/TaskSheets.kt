@@ -23,9 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,14 +43,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -99,6 +104,7 @@ fun TaskEditorSheet(
     ) -> Unit
 ) {
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var category by rememberSaveable {
@@ -127,12 +133,12 @@ fun TaskEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initial == null) "Create Disciplined Task" else "Edit Task",
+                text = if (initial == null) strings.taskEditorCreateTitle else strings.taskEditorEditTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = palette.textPrimary
             )
             if (initial == null) {
-                Text("1-Tap Templates", style = MaterialTheme.typography.labelLarge, color = palette.tealPrimary)
+                Text(strings.taskEditorTemplatesLabel, style = MaterialTheme.typography.labelLarge, color = palette.tealPrimary)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -157,7 +163,7 @@ fun TaskEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Task Title") },
+                label = { Text(strings.taskEditorTitleLabel) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -166,17 +172,17 @@ fun TaskEditorSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description / Acceptance Criteria") },
+                label = { Text(strings.taskEditorDescLabel) },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Category", style = MaterialTheme.typography.titleSmall)
+            Text(strings.taskEditorCategoryLabel, style = MaterialTheme.typography.titleSmall)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TaskCategory.entries.forEach { cat ->
                     FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.label) })
                 }
             }
-            Text("Priority & Recurrence", style = MaterialTheme.typography.titleSmall)
+            Text(strings.taskEditorPriorityLabel, style = MaterialTheme.typography.titleSmall)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TaskPriority.entries.forEach { prio ->
                     FilterChip(selected = priority == prio, onClick = { priority = prio }, label = { Text(prio.label) })
@@ -191,21 +197,21 @@ fun TaskEditorSheet(
                 OutlinedTextField(
                     value = estimatedMinutes,
                     onValueChange = { estimatedMinutes = it.filter(Char::isDigit) },
-                    label = { Text("Est. Min") },
+                    label = { Text(strings.taskEditorEstMinLabel) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = reminderInterval,
                     onValueChange = { reminderInterval = it.filter(Char::isDigit) },
-                    label = { Text("Remind (m)") },
+                    label = { Text(strings.taskEditorRemindLabel) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
             }
-            Text("Deadline Preset", style = MaterialTheme.typography.titleSmall)
+            Text(strings.taskEditorDeadlineLabel, style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(2 to "+2h", 4 to "+4h", 8 to "+8h", 24 to "Tomorrow").forEach { (h, label) ->
+                listOf(2 to "+2h", 4 to "+4h", 8 to "+8h", 24 to "24h").forEach { (h, label) ->
                     FilterChip(selected = hoursFromNow == h, onClick = { hoursFromNow = h }, label = { Text(label) })
                 }
             }
@@ -215,20 +221,20 @@ fun TaskEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Mandatory Daily Task", style = MaterialTheme.typography.titleSmall)
-                    Text("Blocks entertainment unlock until completed with proof.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(strings.taskEditorMandatoryTitle, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.taskEditorMandatoryDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = isMandatory, onCheckedChange = { isMandatory = it })
             }
-            Text("Mixed Proof Requirements", style = MaterialTheme.typography.titleSmall)
-            ProofToggle("Screenshot Upload", requireScreenshot) { requireScreenshot = it }
-            ProofToggle("Photo Evidence", requirePhoto) { requirePhoto = it }
-            ProofToggle("Written Completion Report (10+ chars)", requireWritten) { requireWritten = it }
-            ProofToggle("Completed Focus Session", requireFocus) { requireFocus = it }
-            ProofToggle("Explicit Manual Confirmation", requireConfirm) { requireConfirm = it }
+            Text(strings.taskEditorProofTitle, style = MaterialTheme.typography.titleSmall)
+            ProofToggle(strings.proofItemScreenshot, requireScreenshot) { requireScreenshot = it }
+            ProofToggle(strings.proofItemPhoto, requirePhoto) { requirePhoto = it }
+            ProofToggle(strings.proofItemReport, requireWritten) { requireWritten = it }
+            ProofToggle(strings.proofItemFocusSession, requireFocus) { requireFocus = it }
+            ProofToggle(strings.proofItemManualConfirm, requireConfirm) { requireConfirm = it }
 
             CommandPrimaryButton(
-                text = "Save Task",
+                text = strings.taskEditorSaveBtn,
                 icon = Icons.Default.Verified,
                 onClick = {
                     val deadline = initial?.deadlineMillis ?: (System.currentTimeMillis() + hoursFromNow * 3_600_000L)
@@ -285,6 +291,7 @@ fun ProofSubmissionSheet(
     val context = LocalContext.current
     val palette = LocalFocusPalette.current
     val strings = LocalAppStrings.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var writtenReport by rememberSaveable(task.id) { mutableStateOf("") }
@@ -294,6 +301,7 @@ fun ProofSubmissionSheet(
     var confirmed by rememberSaveable(task.id) { mutableStateOf(false) }
     var aiAdvisory by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     var aiLoading by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showSubmitWarning by rememberSaveable(task.id) { mutableStateOf(false) }
 
     val photoUri = photoUriStr?.let(Uri::parse)
     val screenshotUri = screenshotUriStr?.let(Uri::parse)
@@ -331,11 +339,23 @@ fun ProofSubmissionSheet(
         it.proofTypesSubmitted.contains(ProofType.FOCUS_SESSION.name)
     }
 
-    val screenshotReady = !task.requireScreenshotProof || screenshotUri != null || savedHasScreenshot
-    val photoReady = !task.requirePhotoProof || photoUri != null || savedHasPhoto
+    val screenshotReady = !task.requireScreenshotProof || screenshotUri != null || savedHasScreenshot ||
+        (!task.requirePhotoProof && photoUri != null)
+    val photoReady = !task.requirePhotoProof || photoUri != null || savedHasPhoto ||
+        (!task.requireScreenshotProof && screenshotUri != null)
     val reportReady = !task.requireWrittenReport || writtenReport.trim().length >= 10 || savedHasReport
     val focusReady = !task.requireFocusSession || hasFocusCompleted
     val confirmReady = !task.requireManualConfirm || confirmed || savedHasConfirm
+
+    val missingItems = remember(screenshotReady, photoReady, reportReady, focusReady, confirmReady, strings) {
+        buildList {
+            if (!screenshotReady) add(strings.proofItemScreenshot)
+            if (!photoReady) add(strings.proofItemPhoto)
+            if (!reportReady) add(strings.proofItemReport)
+            if (!focusReady) add(strings.proofItemFocusSession)
+            if (!confirmReady) add(strings.proofItemManualConfirm)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -357,35 +377,56 @@ fun ProofSubmissionSheet(
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Proof Checklist", style = MaterialTheme.typography.labelMedium, color = palette.tealPrimary)
+                    Text(strings.proofChecklistTitle, style = MaterialTheme.typography.labelMedium, color = palette.tealPrimary)
                     if (task.requireScreenshotProof) {
-                        ProofRequirementRow("Screenshot Upload", screenshotReady)
+                        ProofRequirementRow(strings.proofItemScreenshot, screenshotReady)
                     }
                     if (task.requirePhotoProof) {
-                        ProofRequirementRow("Camera Photo", photoReady)
+                        ProofRequirementRow(strings.proofItemPhoto, photoReady)
                     }
                     if (task.requireWrittenReport) {
-                        ProofRequirementRow("Written Report (10+ chars)", reportReady)
+                        ProofRequirementRow(strings.proofItemReport, reportReady)
                     }
                     if (task.requireFocusSession) {
-                        ProofRequirementRow("Completed Focus Session", focusReady)
+                        ProofRequirementRow(strings.proofItemFocusSession, focusReady)
                     }
                     if (task.requireManualConfirm) {
-                        ProofRequirementRow("Manual Confirmation", confirmReady)
+                        ProofRequirementRow(strings.proofItemManualConfirm, confirmReady)
                     }
                 }
 
                 if (task.requireFocusSession && !focusReady) {
-                    CommandTonalButton(
-                        text = strings.proofStartFocusNeeded,
-                        icon = Icons.Default.PlayArrow,
-                        accent = palette.amberWarning,
-                        onClick = {
-                            onDismiss()
-                            onStartFocusForTask()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.amberContainer.copy(alpha = 0.45f))
+                            .border(1.dp, palette.amberWarning.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = palette.amberWarning, modifier = Modifier.padding(top = 2.dp))
+                            Text(
+                                text = strings.proofFocusSessionExplain,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary
+                            )
+                        }
+                        CommandTonalButton(
+                            text = strings.proofStartFocusNeeded,
+                            icon = Icons.Default.PlayArrow,
+                            accent = palette.amberWarning,
+                            onClick = {
+                                onDismiss()
+                                onStartFocusForTask()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
                 if (task.requireScreenshotProof || !task.requirePhotoProof) {
@@ -434,7 +475,7 @@ fun ProofSubmissionSheet(
                             .clip(RoundedCornerShape(12.dp))
                     )
                     CommandTonalButton(
-                        text = if (aiLoading) "Reviewing..." else "AI Advisory Check (Optional)",
+                        text = if (aiLoading) "..." else "AI Review (Optional)",
                         accent = palette.amberWarning,
                         enabled = !aiLoading,
                         onClick = {
@@ -452,22 +493,33 @@ fun ProofSubmissionSheet(
                     )
                     if (aiAdvisory != null) {
                         Text(
-                            text = "AI Advisory (optional): $aiAdvisory",
+                            text = aiAdvisory!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
                     }
                 }
 
-                OutlinedTextField(
-                    value = writtenReport,
-                    onValueChange = { writtenReport = it },
-                    label = { Text(strings.proofReportLabel) },
-                    minLines = 2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("proof_report_input")
-                )
+                val reportCharLen = writtenReport.trim().length
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(
+                        value = writtenReport,
+                        onValueChange = { writtenReport = it },
+                        label = { Text(strings.proofReportLabel) },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("proof_report_input")
+                    )
+                    if (task.requireWrittenReport && !savedHasReport) {
+                        Text(
+                            text = strings.proofReportCharCountFormat.format(reportCharLen),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (reportCharLen >= 10) palette.emeraldSuccess else palette.amberWarning,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier
@@ -482,12 +534,39 @@ fun ProofSubmissionSheet(
                     )
                     Text(strings.proofConfirmText, style = MaterialTheme.typography.bodySmall)
                 }
+
+                if (showSubmitWarning && missingItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.crimsonContainer)
+                            .border(1.dp, palette.crimsonError.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = palette.crimsonError)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(strings.proofMissingBannerPrefix, style = MaterialTheme.typography.labelSmall, color = palette.crimsonError, fontWeight = FontWeight.Bold)
+                            missingItems.forEach { item ->
+                                Text("• $item", style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             CommandPrimaryButton(
                 text = strings.proofSubmitBtn,
-                onClick = { onSubmit(writtenReport, photoUri, screenshotUri, confirmed || savedHasConfirm, aiAdvisory) },
+                onClick = {
+                    if (missingItems.isNotEmpty()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showSubmitWarning = true
+                    }
+                    onSubmit(writtenReport, photoUri, screenshotUri, confirmed || savedHasConfirm, aiAdvisory)
+                },
                 modifier = Modifier.testTag("submit_proof_button")
             )
         },
@@ -500,6 +579,7 @@ fun ProofSubmissionSheet(
 @Composable
 private fun ProofRequirementRow(label: String, satisfied: Boolean) {
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -511,7 +591,7 @@ private fun ProofRequirementRow(label: String, satisfied: Boolean) {
             modifier = Modifier.height(16.dp)
         )
         Text(
-            text = if (satisfied) "$label — Ready" else "$label — Required",
+            text = if (satisfied) "$label — ${strings.proofReadyLabel}" else "$label — ${strings.proofRequiredLabel}",
             style = MaterialTheme.typography.labelSmall,
             color = if (satisfied) palette.emeraldSuccess else palette.textSecondary,
             fontWeight = if (satisfied) FontWeight.SemiBold else FontWeight.Normal

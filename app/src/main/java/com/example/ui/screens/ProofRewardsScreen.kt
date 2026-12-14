@@ -53,6 +53,8 @@ import com.example.data.local.UserSettings
 import com.example.domain.EntertainmentUnlockState
 import com.example.ui.components.CommandGlassCard
 import com.example.ui.components.CommandPrimaryButton
+import com.example.ui.components.FixedScreenHeader
+import com.example.ui.components.InstalledAppIconBadge
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
@@ -77,23 +79,31 @@ fun ProofRewardsScreen(
     val bankProgress = (state.availableEntertainmentMinutes.toFloat() / dailyCap.toFloat()).coerceIn(0f, 1f)
     val qualifyingApps = remember(state.blockedApps) { state.blockedApps.filter { it.qualifiesForRewardUnlock } }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        FixedScreenHeader(
+            title = strings.hubRewards,
+            leadingIcon = Icons.Default.EmojiEvents,
+            titleBlockBox = true,
+            trailing = {
+                StatusPill(
+                    text = if (unlockState is EntertainmentUnlockState.Unlocked) "OPEN" else "LOCKED",
+                    accent = if (unlockState is EntertainmentUnlockState.Unlocked) palette.emeraldSuccess else palette.crimsonError,
+                    icon = if (unlockState is EntertainmentUnlockState.Unlocked) Icons.Default.LockOpen else Icons.Default.Lock
+                )
+            }
+        )
         LazyColumn(
             modifier = Modifier
+                .weight(1f)
                 .widthIn(max = 720.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { Spacer(Modifier.height(6.dp)) }
-            item {
-                Text(strings.hubRewards, style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    text = "Earn entertainment only after mandatory tasks pass proof checks and within permitted evening hours.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            }
+            item { Spacer(Modifier.height(4.dp)) }
 
             // Entertainment Bank & Unlock Gate Card
             item {
@@ -121,14 +131,14 @@ fun ProofRewardsScreen(
                                     tint = accent
                                 )
                                 Text(
-                                    text = if (unlockState is EntertainmentUnlockState.Unlocked) "ENTERTAINMENT UNLOCKED" else "ENTERTAINMENT LOCKED",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = if (unlockState is EntertainmentUnlockState.Unlocked) "UNLOCKED" else "LOCKED",
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = accent,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
-                                text = "${state.availableEntertainmentMinutes}m / ${state.settings.maxDailyEntertainmentMinutes}m cap",
+                                text = "${state.availableEntertainmentMinutes}m / ${state.settings.maxDailyEntertainmentMinutes}m",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -148,16 +158,11 @@ fun ProofRewardsScreen(
                             is EntertainmentUnlockState.Locked -> {
                                 Text(
                                     text = unlockState.reason,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = palette.textPrimary
                                 )
                             }
                             is EntertainmentUnlockState.Unlocked -> {
-                                Text(
-                                    text = "Session limit: max ${unlockState.sessionCapMinutes}m per unlock. Choose a qualifying app to deduct reward minutes:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textPrimary
-                                )
                                 if (qualifyingApps.isNotEmpty()) {
                                     Row(
                                         modifier = Modifier
@@ -168,7 +173,7 @@ fun ProofRewardsScreen(
                                         qualifyingApps.forEach { app ->
                                             val spendMin = minOf(10, unlockState.sessionCapMinutes).coerceAtLeast(1)
                                             CommandPrimaryButton(
-                                                text = "Use ${spendMin}m on ${app.appLabel}",
+                                                text = "${app.appLabel} (${spendMin}m)",
                                                 onClick = { onUseEntertainment(spendMin, app.appLabel) },
                                                 modifier = Modifier.testTag("spend_ent_${app.packageName}")
                                             )
@@ -192,23 +197,16 @@ fun ProofRewardsScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.Security, contentDescription = null, tint = palette.tealPrimary)
-                            Text("Reward Conversion & Guardrails", style = MaterialTheme.typography.titleMedium)
+                            Text("Reward Ratio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
-                        val windowDesc = if (state.settings.enforceEntertainmentTimeWindow) {
-                            "${state.settings.permittedEntertainmentStartHour}:00–${state.settings.permittedEntertainmentEndHour}:00"
-                        } else {
-                            "Anytime (after tasks)"
-                        }
-                        Text(
-                            text = "Ratio: ${state.settings.focusMinutesPerRewardBlock}m focus -> ${state.settings.rewardMinutesPerBlock}m reward | Tasks clear bonus: +${state.settings.mandatoryTasksBonusMinutes}m | Window: $windowDesc",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             listOf(
-                                Triple("Strict (60->10m)", 60, 10),
-                                Triple("Balanced (45->10m)", 45, 10),
-                                Triple("Sprint (30->5m)", 30, 5)
+                                Triple("60→10m", 60, 10),
+                                Triple("45→10m", 45, 10),
+                                Triple("30→5m", 30, 5)
                             ).forEach { (label, focusM, rewM) ->
                                 FilterChip(
                                     selected = state.settings.focusMinutesPerRewardBlock == focusM && state.settings.rewardMinutesPerBlock == rewM,
@@ -229,7 +227,7 @@ fun ProofRewardsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Daily Cap (${state.settings.maxDailyEntertainmentMinutes}m)", style = MaterialTheme.typography.bodySmall)
+                            Text("Daily Cap", style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(30, 45, 60).forEach { cap ->
                                     FilterChip(
@@ -245,7 +243,7 @@ fun ProofRewardsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Permitted Window", style = MaterialTheme.typography.bodySmall)
+                            Text("Window", style = MaterialTheme.typography.bodySmall)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -280,11 +278,6 @@ fun ProofRewardsScreen(
                                 }
                             }
                         }
-                        Text(
-                            text = "Integrity invariant: AI cannot grant entertainment time, and duplicate focus session rewards are blocked transactionally.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.amberWarning
-                        )
                     }
                 }
             }
@@ -299,14 +292,27 @@ fun ProofRewardsScreen(
                             .border(1.dp, palette.outline, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Apps Eligible for Reward Unlocks", style = MaterialTheme.typography.titleMedium)
+                            Text("Reward Apps", style = MaterialTheme.typography.titleMedium)
                             state.blockedApps.take(6).forEach { app ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(app.appLabel, style = MaterialTheme.typography.bodyMedium)
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        InstalledAppIconBadge(
+                                            packageName = app.packageName,
+                                            contentDescription = app.appLabel,
+                                            fallbackIcon = Icons.Default.EmojiEvents,
+                                            accent = palette.tealPrimary,
+                                            sizeDp = 32
+                                        )
+                                        Text(app.appLabel, style = MaterialTheme.typography.bodyMedium)
+                                    }
                                     Switch(
                                         checked = app.qualifiesForRewardUnlock,
                                         onCheckedChange = { onToggleRewardQualifying(app) }

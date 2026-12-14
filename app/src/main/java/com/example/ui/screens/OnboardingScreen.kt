@@ -25,10 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
@@ -43,12 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.blocker.EnforcementHealthEvaluator
@@ -60,6 +63,7 @@ import com.example.model.UiLanguage
 import com.example.ui.components.CommandGlassCard
 import com.example.ui.components.CommandPrimaryButton
 import com.example.ui.components.CommandTonalButton
+import com.example.ui.components.CompactIconBadge
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalFocusPalette
@@ -85,14 +89,15 @@ fun OnboardingScreen(
         contentColor = palette.textPrimary,
         modifier = Modifier.fillMaxSize()
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding(),
-            contentAlignment = Alignment.TopCenter
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
+                    .weight(1f)
                     .widthIn(max = 600.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp),
@@ -101,12 +106,12 @@ fun OnboardingScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp)
+                        .height(164.dp)
                         .clip(RoundedCornerShape(22.dp))
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_natural_focus_banner_1797160570264),
-                        contentDescription = "FOCUS MASTER natural study desk banner",
+                        contentDescription = "FOCUS MASTER banner",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -121,17 +126,25 @@ fun OnboardingScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        StatusPill(text = "DISCIPLINE & DAILY ROUTINE", accent = Color.White)
-                        Column {
-                            Text(
-                                text = "FOCUS MASTER",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = Color.White
+                        StatusPill(text = "STRICT DISCIPLINE", accent = Color.White)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_focus_master_icon_1797180881458),
+                                contentDescription = "FOCUS MASTER Icon",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                             )
                             Text(
-                                text = "RESPONSIBILITY FIRST, ENTERTAINMENT LATER",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.tealBright
+                                text = "FOCUS MASTER",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
                     }
@@ -140,8 +153,8 @@ fun OnboardingScreen(
                 // Instant Language & Color Theme Switcher
                 CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Translate, contentDescription = null, tint = palette.tealPrimary)
-                        Text(strings.onboardingLanguageTitle, style = MaterialTheme.typography.titleMedium)
+                        CompactIconBadge(icon = Icons.Default.Translate, accent = palette.tealPrimary, sizeDp = 32, iconSizeDp = 18)
+                        Text(strings.onboardingLanguageTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -171,8 +184,8 @@ fun OnboardingScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Palette, contentDescription = null, tint = palette.blueSecondary)
-                        Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.titleMedium)
+                        CompactIconBadge(icon = Icons.Default.Palette, accent = palette.blueSecondary, sizeDp = 32, iconSizeDp = 18)
+                        Text(strings.onboardingThemeTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -201,34 +214,13 @@ fun OnboardingScreen(
 
                 CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = palette.tealPrimary)
-                        Text("Default Strict Discipline Profile", style = MaterialTheme.typography.titleLarge)
+                        CompactIconBadge(icon = Icons.Default.Security, accent = palette.amberWarning, sizeDp = 32, iconSizeDp = 18)
+                        Text(strings.permissionsSection, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        text = "Confirm your starting rules (editable anytime in Settings):",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                    ProfileBullet("Discipline Mode", "STRICT (Mandatory tasks & proof unlocks)")
-                    ProfileBullet("UI Language", settings.uiLanguage.label)
-                    ProfileBullet("Color Theme", settings.appThemeStyle.label)
-                    ProfileBullet("App Blocking Level", "Selected Apps Only (Banks & Work Safe)")
-                    ProfileBullet("Proof System", "MIXED (Screenshot/Photo + Report + Confirm)")
-                }
-
-                CommandGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = palette.amberWarning)
-                        Text(strings.permissionsSection, style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        text = "Standard Android app blocking requires Usage Access and Display Over Other Apps. Without them, Focus Master honestly reports PROTECTION DISABLED instead of pretending apps are blocked.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
                     val snap = healthReport?.snapshot
                     PermissionActionRow(
-                        label = "1. Usage Access (detect distracting apps)",
+                        icon = Icons.Default.QueryStats,
+                        label = strings.permUsageAccess,
                         granted = snap?.hasUsageAccess == true,
                         testTag = "grant_usage_access_btn",
                         onClick = {
@@ -236,7 +228,8 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "2. Display Over Other Apps (blocking guard)",
+                        icon = Icons.Default.Layers,
+                        label = strings.permOverlay,
                         granted = snap?.hasOverlayPermission == true,
                         testTag = "grant_overlay_btn",
                         onClick = {
@@ -244,7 +237,8 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "3. Notifications (reminders & monitor)",
+                        icon = Icons.Default.Notifications,
+                        label = strings.permNotifications,
                         granted = snap?.hasNotificationPermission == true,
                         testTag = "grant_notifications_btn",
                         onClick = {
@@ -256,7 +250,8 @@ fun OnboardingScreen(
                         }
                     )
                     PermissionActionRow(
-                        label = "4. Battery Unrestricted (App Info → Battery)",
+                        icon = Icons.Default.BatteryChargingFull,
+                        label = strings.permBattery,
                         granted = snap?.isBatteryOptimizationExempt == true,
                         testTag = "grant_battery_btn",
                         onClick = {
@@ -265,55 +260,35 @@ fun OnboardingScreen(
                     )
                 }
 
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+
+            com.example.ui.components.PinnedBottomActionDock {
                 CommandPrimaryButton(
                     text = strings.onboardingConfirmBtn,
                     icon = Icons.Default.VerifiedUser,
                     onClick = onConfirmStrictActivation,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(54.dp)
                         .testTag("confirm_strict_onboarding_btn")
                 )
-                Spacer(Modifier.height(12.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ProfileBullet(label: String, value: String) {
-    val palette = LocalFocusPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textSecondary,
-            modifier = Modifier.weight(0.42f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.58f)
-        )
-    }
-}
-
-@Composable
 private fun PermissionActionRow(
+    icon: ImageVector,
     label: String,
     granted: Boolean,
     testTag: String,
     onClick: () -> Unit
 ) {
     val palette = LocalFocusPalette.current
+    val strings = LocalAppStrings.current
+    val accent = if (granted) palette.emeraldSuccess else palette.amberWarning
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -329,13 +304,14 @@ private fun PermissionActionRow(
             Icon(
                 imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
                 contentDescription = null,
-                tint = if (granted) palette.emeraldSuccess else palette.amberWarning,
+                tint = accent,
                 modifier = Modifier.size(18.dp)
             )
-            Text(label, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
+            Icon(icon, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = palette.textPrimary)
         }
         CommandTonalButton(
-            text = if (granted) "Granted" else "Grant",
+            text = if (granted) strings.permOk else strings.permGrant,
             accent = if (granted) palette.emeraldSuccess else palette.blueSecondary,
             onClick = onClick,
             modifier = Modifier.testTag(testTag)

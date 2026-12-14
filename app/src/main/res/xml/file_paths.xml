@@ -6,4 +6,7 @@
     <cache-path
         name="proof_cache"
         path="proof_cache/" />
+    <cache-path
+        name="shared_cards"
+        path="shared/" />
 </paths>
